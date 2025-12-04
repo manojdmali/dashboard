@@ -45,21 +45,21 @@ export function PerformanceMetrics() {
   const currentMetrics = data[data.length - 1] || {};
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
+    <div className="p-4 lg:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
         <div>
-          <h2 className="text-slate-100 mb-1">Performance Metrics</h2>
+          <h2 className="text-slate-100 mb-1 text-xl lg:text-2xl font-bold">Performance Metrics</h2>
           <p className="text-slate-400 text-sm">Detailed real-time performance monitoring</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           {(['1m', '5m', '15m', '1h'] as const).map((range) => (
             <button
               key={range}
               onClick={() => setTimeRange(range)}
-              className={`px-4 py-2 rounded-lg text-sm transition-colors ${
+              className={`px-3 py-2 rounded-xl text-sm font-medium transition-all ${
                 timeRange === range
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
+                  ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/20'
+                  : 'bg-slate-800/50 text-slate-400 hover:bg-slate-700/50 border border-slate-700/30'
               }`}
             >
               {range}
@@ -68,12 +68,12 @@ export function PerformanceMetrics() {
         </div>
       </div>
 
-      <div className="space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* GPU Usage Chart */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-6">
+        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl p-4 lg:p-6 shadow-xl">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-slate-100">GPU Utilization</h3>
-            <div className="text-blue-400">
+            <h3 className="text-slate-100 text-lg font-medium">GPU Utilization</h3>
+            <div className="text-cyan-400 font-bold text-lg">
               {(currentMetrics.gpuUsage || 0).toFixed(2)}%
             </div>
           </div>
@@ -98,10 +98,10 @@ export function PerformanceMetrics() {
         </div>
 
         {/* Temperature Chart */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-6">
+        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl p-4 lg:p-6 shadow-xl">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-slate-100">Temperature</h3>
-            <div className="text-orange-400">
+            <h3 className="text-slate-100 text-lg font-medium">Temperature</h3>
+            <div className="text-orange-400 font-bold text-lg">
               {(currentMetrics.temperature || 0).toFixed(2)}°C
             </div>
           </div>
@@ -126,10 +126,10 @@ export function PerformanceMetrics() {
         </div>
 
         {/* Memory Usage Chart */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-6">
+        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl p-4 lg:p-6 shadow-xl xl:col-span-2">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-slate-100">Memory Usage</h3>
-            <div className="text-purple-400">
+            <h3 className="text-slate-100 text-lg font-medium">Memory Usage</h3>
+            <div className="text-purple-400 font-bold text-lg">
               {(currentMetrics.memoryUsage || 0).toFixed(2)}%
             </div>
           </div>
@@ -154,14 +154,14 @@ export function PerformanceMetrics() {
         </div>
 
         {/* Power and Clock Speed Combined */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-slate-100">Power Draw & Clock Speed</h3>
-            <div className="flex gap-6">
-              <div className="text-yellow-400">
+        <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl p-4 lg:p-6 shadow-xl xl:col-span-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-2">
+            <h3 className="text-slate-100 text-lg font-medium">Power Draw & Clock Speed</h3>
+            <div className="flex gap-4 sm:gap-6">
+              <div className="text-yellow-400 font-bold">
                 {(currentMetrics.powerDraw || 0).toFixed(2)}W
               </div>
-              <div className="text-cyan-400">
+              <div className="text-cyan-400 font-bold">
                 {(currentMetrics.clockSpeed || 0).toFixed(2)} MHz
               </div>
             </div>

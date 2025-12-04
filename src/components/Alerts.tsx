@@ -314,16 +314,16 @@ export function Alerts() {
   const unreadCount = alerts.filter(a => !a.read).length;
 
   return (
-    <div>
+    <div className="p-4 lg:p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-slate-100 mb-1 text-2xl">Alert Management Center</h2>
+          <h2 className="text-slate-100 mb-1 text-xl lg:text-2xl font-bold">Alert Management Center</h2>
           <p className="text-slate-400">Comprehensive alert monitoring, rules, and notification system</p>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 mb-6 border-b border-slate-800/50">
+      <div className="flex gap-2 mb-6 border-b border-slate-800/50 overflow-x-auto">
         {[
           { id: 'alerts' as const, label: 'Active Alerts', icon: AlertTriangle },
           { id: 'rules' as const, label: 'Alert Rules', icon: Filter },
@@ -335,14 +335,15 @@ export function Alerts() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-6 py-3 rounded-t-xl transition-all ${
+              className={`flex items-center gap-2 px-4 lg:px-6 py-3 rounded-t-xl transition-all whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'bg-gradient-to-r from-cyan-500/20 to-blue-600/20 text-cyan-400 border-t border-x border-cyan-500/30'
                   : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/30'
               }`}
             >
               <Icon className="w-4 h-4" />
-              {tab.label}
+              <span className="hidden sm:inline">{tab.label}</span>
+              <span className="sm:hidden">{tab.label.split(' ')[0]}</span>
             </button>
           );
         })}
@@ -350,28 +351,30 @@ export function Alerts() {
 
       {activeTab === 'alerts' && (
         <div>
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4">
+            <div className="flex gap-2 flex-wrap">
               <button
                 onClick={handleMarkAllAsRead}
                 disabled={unreadCount === 0}
-                className="px-4 py-2 bg-slate-800/50 text-slate-300 rounded-xl hover:bg-slate-700/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm border border-slate-700/30"
+                className="px-3 py-2 bg-slate-800/50 text-slate-300 rounded-xl hover:bg-slate-700/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed text-sm border border-slate-700/30"
               >
                 Mark All Read
               </button>
               <button
                 onClick={handleBulkAcknowledge}
-                className="px-4 py-2 bg-green-600/20 text-green-400 rounded-xl hover:bg-green-600/30 transition-colors text-sm border border-green-500/30"
+                className="px-3 py-2 bg-green-600/20 text-green-400 rounded-xl hover:bg-green-600/30 transition-colors text-sm border border-green-500/30"
               >
                 <Check className="w-4 h-4 inline mr-2" />
-                Acknowledge All
+                <span className="hidden sm:inline">Acknowledge All</span>
+                <span className="sm:hidden">Ack All</span>
               </button>
               <button
                 onClick={() => setShowAddPolicy(true)}
-                className="px-4 py-2 bg-cyan-600/20 text-cyan-400 rounded-xl hover:bg-cyan-600/30 transition-colors text-sm border border-cyan-500/30"
+                className="px-3 py-2 bg-cyan-600/20 text-cyan-400 rounded-xl hover:bg-cyan-600/30 transition-colors text-sm border border-cyan-500/30"
               >
                 <Plus className="w-4 h-4 inline mr-2" />
-                Add Policy
+                <span className="hidden sm:inline">Add Policy</span>
+                <span className="sm:hidden">Add</span>
               </button>
             </div>
             <button
@@ -383,7 +386,7 @@ export function Alerts() {
           </div>
 
           {/* Statistics */}
-          <div className="grid grid-cols-5 gap-4 mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
             <div className="bg-gradient-to-br from-slate-700/20 to-slate-800/10 border border-slate-700/30 rounded-2xl p-4 shadow-xl">
               <div className="text-slate-400 text-sm mb-2">Total Alerts</div>
               <div className="text-2xl text-slate-100">{alerts.length}</div>
@@ -413,7 +416,7 @@ export function Alerts() {
               <span className="text-slate-100 font-medium">Filters & Sorting</span>
             </div>
             
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Alert Type Filter */}
               <div>
                 <label className="block text-slate-400 text-xs mb-2">Alert Type</label>
