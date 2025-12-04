@@ -19,7 +19,7 @@ export function ErrorMonitoring() {
         eccDoubleBit: Math.random() > 0.95 ? 1 : 0,
         xidErrors: Math.random() > 0.9 ? 1 : 0,
         pcieErrors: Math.floor(Math.random() * 3),
-        memBandwidth: Math.random() * 30 + 60,
+        memBandwidth: Number((Math.random() * 30 + 60).toFixed(2)),
       }));
     };
 
@@ -34,7 +34,7 @@ export function ErrorMonitoring() {
           eccDoubleBit: Math.random() > 0.95 ? 1 : 0,
           xidErrors: Math.random() > 0.9 ? 1 : 0,
           pcieErrors: Math.floor(Math.random() * 3),
-          memBandwidth: Math.random() * 30 + 60,
+          memBandwidth: Number((Math.random() * 30 + 60).toFixed(2)),
         });
         return newData;
       });

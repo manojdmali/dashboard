@@ -7,28 +7,28 @@ export function HistoricalData() {
 
   const hourlyData = Array.from({ length: 24 }, (_, i) => ({
     time: `${i}:00`,
-    avgGpu: Math.random() * 40 + 40,
-    avgTemp: Math.random() * 10 + 68,
-    avgMemory: Math.random() * 30 + 50,
-    maxGpu: Math.random() * 30 + 70,
-    maxTemp: Math.random() * 10 + 75,
+    avgGpu: Number((Math.random() * 40 + 40).toFixed(2)),
+    avgTemp: Number((Math.random() * 10 + 68).toFixed(2)),
+    avgMemory: Number((Math.random() * 30 + 50).toFixed(2)),
+    maxGpu: Number((Math.random() * 30 + 70).toFixed(2)),
+    maxTemp: Number((Math.random() * 10 + 75).toFixed(2)),
   }));
 
   const dailyData = Array.from({ length: 7 }, (_, i) => ({
     day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i],
-    avgGpu: Math.random() * 30 + 45,
-    avgTemp: Math.random() * 8 + 70,
-    avgMemory: Math.random() * 25 + 55,
-    peakGpu: Math.random() * 20 + 75,
-    uptime: Math.random() * 12 + 6,
+    avgGpu: Number((Math.random() * 30 + 45).toFixed(2)),
+    avgTemp: Number((Math.random() * 8 + 70).toFixed(2)),
+    avgMemory: Number((Math.random() * 25 + 55).toFixed(2)),
+    peakGpu: Number((Math.random() * 20 + 75).toFixed(2)),
+    uptime: Number((Math.random() * 12 + 6).toFixed(2)),
   }));
 
   const weeklyData = Array.from({ length: 4 }, (_, i) => ({
     week: `Week ${i + 1}`,
-    avgGpu: Math.random() * 25 + 50,
-    avgTemp: Math.random() * 6 + 71,
-    avgMemory: Math.random() * 20 + 60,
-    totalUptime: Math.random() * 60 + 80,
+    avgGpu: Number((Math.random() * 25 + 50).toFixed(2)),
+    avgTemp: Number((Math.random() * 6 + 71).toFixed(2)),
+    avgMemory: Number((Math.random() * 20 + 60).toFixed(2)),
+    totalUptime: Number((Math.random() * 60 + 80).toFixed(2)),
   }));
 
   const currentData = viewMode === 'hourly' ? hourlyData : viewMode === 'daily' ? dailyData : weeklyData;

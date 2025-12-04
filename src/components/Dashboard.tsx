@@ -3,6 +3,7 @@ import { Activity, Cpu, Thermometer, Zap, HardDrive, Settings, MapPin, TrendingU
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { toast } from 'sonner@2.0.3';
 import { ChartModal } from './ChartModal';
+import { GPUMonitoringAPI, defaultAPIConfig, GPUMetrics, ServerMetrics } from '../services/api';
 
 interface FilterState {
   dataCenter: string;
@@ -77,34 +78,8 @@ interface ServerNode {
   status: 'online' | 'offline' | 'maintenance';
 }
 
-// Mock Prometheus query result format
-const generatePrometheusData = (): TimeSeriesPoint[] => {
-  const data: TimeSeriesPoint[] = [];
-  const now = Date.now();
-  
-  for (let i = 20; i >= 0; i--) {
-    const timestamp = now - i * 30000; // 30 second intervals
-    const time = new Date(timestamp);
-    
-    data.push({
-      timestamp: timestamp / 1000,
-      time: time.toLocaleTimeString(),
-      DCGM_FI_DEV_GPU_UTIL: Math.random() * 40 + 50,
-      DCGM_FI_DEV_FB_FREE: Math.random() * 10000 + 5000,
-      DCGM_FI_DEV_FB_USED: Math.random() * 15000 + 10000,
-      DCGM_FI_DEV_GPU_TEMP: Math.random() * 15 + 65,
-      DCGM_FI_DEV_POWER_USAGE: Math.random() * 150 + 300,
-      DCGM_FI_DEV_SM_CLOCK: Math.random() * 300 + 1800,
-      DCGM_FI_DEV_MEM_CLOCK: Math.random() * 200 + 1200,
-      DCGM_FI_DEV_PCIE_TX_THROUGHPUT: Math.random() * 5000 + 2000,
-      DCGM_FI_DEV_PCIE_RX_THROUGHPUT: Math.random() * 5000 + 2000,
-      DCGM_FI_DEV_ECC_DBE_VOL_TOTAL: Math.floor(Math.random() * 5),
-      DCGM_FI_DEV_XID_ERRORS: Math.floor(Math.random() * 3),
-    });
-  }
-  
-  return data;
-};
+// Initialize API service
+const apiService = new GPUMonitoringAPI(defaultAPIConfig);
 
 export function Dashboard({ filters }: DashboardProps) {
   const [timeRange, setTimeRange] = useState<'5m' | '15m' | '1h' | '6h' | '24h'>('15m');
@@ -127,35 +102,20 @@ export function Dashboard({ filters }: DashboardProps) {
   });
 
   // Time series data
-  const [timeSeriesData, setTimeSeriesData] = useState<TimeSeriesPoint[]>(generatePrometheusData());
+  const [timeSeriesData, setTimeSeriesData] = useState<TimeSeriesPoint[]>([]);
+  const [chartLoading, setChartLoading] = useState({
+    gpuUtil: true,
+    temperature: true,
+    memory: true,
+    power: true,
+    clock: true
+  });
 
   // Server nodes
-  const [servers, setServers] = useState<ServerNode[]>([
-    { id: 'srv-1', hostname: 'gpu-node-01', ipAddress: '10.0.1.101', datacenter: 'DC-EAST-1', rack: 'RACK-A1', gpuCount: 8, visible: true, status: 'online' },
-    { id: 'srv-2', hostname: 'gpu-node-02', ipAddress: '10.0.1.102', datacenter: 'DC-EAST-1', rack: 'RACK-A1', gpuCount: 8, visible: true, status: 'online' },
-    { id: 'srv-3', hostname: 'gpu-node-03', ipAddress: '10.0.1.103', datacenter: 'DC-EAST-1', rack: 'RACK-A2', gpuCount: 4, visible: true, status: 'online' },
-    { id: 'srv-4', hostname: 'gpu-node-04', ipAddress: '10.0.1.104', datacenter: 'DC-WEST-1', rack: 'RACK-B1', gpuCount: 8, visible: true, status: 'maintenance' },
-  ]);
+  const [servers, setServers] = useState<ServerNode[]>([]);
 
-  // GPU devices with Prometheus-compatible structure
-  const [gpuDevices, setGpuDevices] = useState<GPUDevice[]>([
-    { id: 'gpu-0', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000000', name: 'NVIDIA A100-SXM4-40GB', hostname: 'gpu-node-01', instance: '10.0.1.101:9400', visible: true, status: 'healthy',
-      metrics: { utilization: 78, temperature: 72, memoryUsed: 27000, memoryTotal: 40960, power: 320, powerLimit: 400, smClock: 1410, memClock: 1215, fanSpeed: 65 } },
-    { id: 'gpu-1', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000001', name: 'NVIDIA A100-SXM4-40GB', hostname: 'gpu-node-01', instance: '10.0.1.101:9400', visible: true, status: 'warning',
-      metrics: { utilization: 92, temperature: 78, memoryUsed: 34800, memoryTotal: 40960, power: 380, powerLimit: 400, smClock: 1410, memClock: 1215, fanSpeed: 82 } },
-    { id: 'gpu-2', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000002', name: 'NVIDIA A100-SXM4-40GB', hostname: 'gpu-node-01', instance: '10.0.1.101:9400', visible: true, status: 'healthy',
-      metrics: { utilization: 45, temperature: 65, memoryUsed: 17200, memoryTotal: 40960, power: 280, powerLimit: 400, smClock: 1410, memClock: 1215, fanSpeed: 45 } },
-    { id: 'gpu-3', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000003', name: 'NVIDIA A100-SXM4-40GB', hostname: 'gpu-node-01', instance: '10.0.1.101:9400', visible: true, status: 'healthy',
-      metrics: { utilization: 88, temperature: 75, memoryUsed: 32360, memoryTotal: 40960, power: 360, powerLimit: 400, smClock: 1410, memClock: 1215, fanSpeed: 75 } },
-    { id: 'gpu-4', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000004', name: 'NVIDIA H100-PCIe-80GB', hostname: 'gpu-node-02', instance: '10.0.1.102:9400', visible: true, status: 'healthy',
-      metrics: { utilization: 34, temperature: 62, memoryUsed: 30720, memoryTotal: 81920, power: 340, powerLimit: 450, smClock: 1980, memClock: 1593, fanSpeed: 38 } },
-    { id: 'gpu-5', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000005', name: 'NVIDIA H100-PCIe-80GB', hostname: 'gpu-node-02', instance: '10.0.1.102:9400', visible: true, status: 'critical',
-      metrics: { utilization: 96, temperature: 82, memoryUsed: 74560, memoryTotal: 81920, power: 420, powerLimit: 450, smClock: 1980, memClock: 1593, fanSpeed: 95 } },
-    { id: 'gpu-6', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000006', name: 'NVIDIA H100-PCIe-80GB', hostname: 'gpu-node-03', instance: '10.0.1.103:9400', visible: true, status: 'healthy',
-      metrics: { utilization: 82, temperature: 70, memoryUsed: 60640, memoryTotal: 81920, power: 395, powerLimit: 450, smClock: 1980, memClock: 1593, fanSpeed: 70 } },
-    { id: 'gpu-7', uuid: 'GPU-a1b2c3d4-0000-0000-0000-000000000007', name: 'NVIDIA H100-PCIe-80GB', hostname: 'gpu-node-03', instance: '10.0.1.103:9400', visible: true, status: 'healthy',
-      metrics: { utilization: 76, temperature: 68, memoryUsed: 58240, memoryTotal: 81920, power: 380, powerLimit: 450, smClock: 1980, memClock: 1593, fanSpeed: 68 } },
-  ]);
+  // GPU devices
+  const [gpuDevices, setGpuDevices] = useState<GPUDevice[]>([]);
 
   // New GPU form
   const [newGPU, setNewGPU] = useState({
@@ -174,55 +134,68 @@ export function Dashboard({ filters }: DashboardProps) {
     gpuCount: 0,
   });
 
+  // Initial data load
+  useEffect(() => {
+    const loadInitialData = async () => {
+      try {
+        setChartLoading({ gpuUtil: true, temperature: true, memory: true, power: true, clock: true });
+        
+        const [timeSeriesData, gpuData, serverData] = await Promise.all([
+          apiService.fetchTimeSeriesData(timeRange),
+          apiService.fetchGPUDevices(),
+          apiService.fetchServers()
+        ]);
+        
+        setTimeSeriesData(timeSeriesData);
+        setGpuDevices(gpuData.map(gpu => ({ ...gpu, visible: true })));
+        setServers(serverData.map(server => ({ ...server, visible: true })));
+        setLastUpdate(new Date());
+        
+        // Simulate individual chart loading completion
+        setTimeout(() => setChartLoading(prev => ({ ...prev, gpuUtil: false })), 500);
+        setTimeout(() => setChartLoading(prev => ({ ...prev, temperature: false })), 700);
+        setTimeout(() => setChartLoading(prev => ({ ...prev, memory: false })), 900);
+        setTimeout(() => setChartLoading(prev => ({ ...prev, power: false })), 1100);
+        setTimeout(() => setChartLoading(prev => ({ ...prev, clock: false })), 1300);
+      } catch (error) {
+        console.error('Failed to load initial data:', error);
+        toast.error('Failed to load dashboard data');
+        setChartLoading({ gpuUtil: false, temperature: false, memory: false, power: false, clock: false });
+      }
+    };
+    
+    loadInitialData();
+  }, [timeRange]);
+
   // Auto refresh
   useEffect(() => {
     if (!autoRefresh) return;
 
-    const interval = setInterval(() => {
-      // Simulate fetching new data point
-      setTimeSeriesData(prev => {
-        const newData = [...prev.slice(1)];
-        const now = Date.now();
-        const timestamp = now / 1000;
-        const time = new Date(now);
+    const interval = setInterval(async () => {
+      try {
+        const [newTimeSeriesData, newGpuData] = await Promise.all([
+          apiService.fetchTimeSeriesData(timeRange),
+          apiService.fetchGPUDevices()
+        ]);
         
-        newData.push({
-          timestamp,
-          time: time.toLocaleTimeString(),
-          DCGM_FI_DEV_GPU_UTIL: Math.random() * 40 + 50,
-          DCGM_FI_DEV_FB_FREE: Math.random() * 10000 + 5000,
-          DCGM_FI_DEV_FB_USED: Math.random() * 15000 + 10000,
-          DCGM_FI_DEV_GPU_TEMP: Math.random() * 15 + 65,
-          DCGM_FI_DEV_POWER_USAGE: Math.random() * 150 + 300,
-          DCGM_FI_DEV_SM_CLOCK: Math.random() * 300 + 1800,
-          DCGM_FI_DEV_MEM_CLOCK: Math.random() * 200 + 1200,
-          DCGM_FI_DEV_PCIE_TX_THROUGHPUT: Math.random() * 5000 + 2000,
-          DCGM_FI_DEV_PCIE_RX_THROUGHPUT: Math.random() * 5000 + 2000,
-          DCGM_FI_DEV_ECC_DBE_VOL_TOTAL: Math.floor(Math.random() * 5),
-          DCGM_FI_DEV_XID_ERRORS: Math.floor(Math.random() * 3),
-        });
-        return newData;
-      });
-
-      // Update GPU metrics
-      setGpuDevices(prev => prev.map(gpu => ({
-        ...gpu,
-        metrics: {
-          ...gpu.metrics,
-          utilization: Math.max(20, Math.min(100, gpu.metrics.utilization + (Math.random() - 0.5) * 10)),
-          temperature: Math.max(60, Math.min(85, gpu.metrics.temperature + (Math.random() - 0.5) * 3)),
-          memoryUsed: Math.max(gpu.memoryTotal * 0.3, Math.min(gpu.memoryTotal * 0.95, gpu.metrics.memoryUsed + (Math.random() - 0.5) * 2000)),
-          power: Math.max(200, Math.min(gpu.metrics.powerLimit, gpu.metrics.power + (Math.random() - 0.5) * 30)),
-          fanSpeed: Math.max(30, Math.min(100, gpu.metrics.fanSpeed + (Math.random() - 0.5) * 5)),
-        },
-        status: gpu.metrics.temperature > 80 ? 'critical' : gpu.metrics.temperature > 75 ? 'warning' : 'healthy',
-      })));
-
-      setLastUpdate(new Date());
+        setTimeSeriesData(newTimeSeriesData);
+        setGpuDevices(prev => 
+          newGpuData.map(newGpu => {
+            const existingGpu = prev.find(gpu => gpu.id === newGpu.id);
+            return {
+              ...newGpu,
+              visible: existingGpu?.visible ?? true
+            };
+          })
+        );
+        setLastUpdate(new Date());
+      } catch (error) {
+        console.error('Failed to refresh data:', error);
+      }
     }, refreshInterval);
 
     return () => clearInterval(interval);
-  }, [autoRefresh, refreshInterval]);
+  }, [autoRefresh, refreshInterval, timeRange]);
 
   // Calculate aggregate metrics (only visible GPUs)
   const visibleGPUs = gpuDevices.filter(g => g.visible);
@@ -438,16 +411,33 @@ ORDER BY timestamp DESC;
       <div className="mb-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-slate-100 mb-1 text-2xl">GPU Monitoring Dashboard</h2>
+            <div className="flex items-center gap-4 mb-2">
+              <div className="w-12 h-12 bg-gradient-to-br from-cyan-500/20 to-blue-600/20 rounded-xl flex items-center justify-center border border-cyan-500/30 backdrop-blur-sm">
+                <Activity className="w-6 h-6 text-cyan-400" />
+              </div>
+              <div>
+                <h2 className="text-slate-100 text-3xl font-bold">GPU Monitoring Dashboard</h2>
+                <div className="flex items-center gap-2 mt-1">
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                  <span className="text-green-400 text-sm font-medium">Live Monitoring Active</span>
+                </div>
+              </div>
+            </div>
             <div className="flex items-center gap-3">
-              <p className="text-slate-400">Real-time GPU performance metrics powered by DCGM</p>
+              <p className="text-slate-400">Data Collection Pipeline - Real-time GPU telemetry via DCGM exporter</p>
               
-              {/* Data Source Indicator */}
+              {/* Data Pipeline Indicator */}
               <div className="flex items-center gap-2 px-3 py-1 bg-slate-800/50 border border-slate-700/30 rounded-lg">
                 <Database className="w-3 h-3 text-cyan-400" />
                 <span className="text-xs text-slate-400">
-                  {dataSource === 'prometheus' ? 'Prometheus' : dataSource === 'timescaledb' ? 'TimescaleDB' : 'Mock Data'}
+                  Pipeline: {dataSource === 'prometheus' ? 'DCGM → Prometheus' : dataSource === 'timescaledb' ? 'DCGM → TimescaleDB' : 'Mock Pipeline'}
                 </span>
+              </div>
+              
+              {/* Collection Status */}
+              <div className="flex items-center gap-2 px-3 py-1 bg-green-500/10 border border-green-500/30 rounded-lg">
+                <Activity className="w-3 h-3 text-green-400 animate-pulse" />
+                <span className="text-xs text-green-400">Collecting</span>
               </div>
 
               {/* Filter Context Display */}
@@ -509,7 +499,7 @@ ORDER BY timestamp DESC;
       {showConfig && (
         <div className="mb-6 bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl shadow-xl p-6">
           <div className="flex items-center justify-between mb-6">
-            <h3 className="text-slate-100 text-lg">Dashboard Configuration</h3>
+            <h3 className="text-slate-100 text-lg">Data Collection Pipeline Configuration</h3>
             <button
               onClick={() => setShowConfig(false)}
               className="p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800/50 rounded-lg transition-colors"
@@ -933,24 +923,34 @@ ORDER BY timestamp DESC;
               </button>
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={250}>
-            <AreaChart data={timeSeriesData}>
-              <defs>
-                <linearGradient id="gpuGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.3}/>
-                  <stop offset="95%" stopColor="#06b6d4" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-              <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '12px' }} />
-              <YAxis stroke="#64748b" style={{ fontSize: '12px' }} />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
-                labelStyle={{ color: '#94a3b8' }}
-              />
-              <Area type="monotone" dataKey="DCGM_FI_DEV_GPU_UTIL" stroke="#06b6d4" fill="url(#gpuGradient)" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
+          {chartLoading.gpuUtil ? (
+            <div className="w-full h-[250px] flex items-center justify-center">
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
+                <div className="text-slate-400 text-sm">Loading GPU utilization data...</div>
+              </div>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={250}>
+              <AreaChart data={timeSeriesData}>
+                <defs>
+                  <linearGradient id="gpuGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#06b6d4" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
+                <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '12px' }} />
+                <YAxis stroke="#64748b" style={{ fontSize: '12px' }} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#94a3b8' }}
+                  formatter={(value) => [Number(value).toFixed(2) + '%', 'GPU Util']}
+                />
+                <Area type="monotone" dataKey="DCGM_FI_DEV_GPU_UTIL" stroke="#06b6d4" fill="url(#gpuGradient)" strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Temperature Chart */}
@@ -973,18 +973,28 @@ ORDER BY timestamp DESC;
               </button>
             </div>
           </div>
-          <ResponsiveContainer width="100%" height={250}>
-            <LineChart data={timeSeriesData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-              <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '12px' }} />
-              <YAxis stroke="#64748b" style={{ fontSize: '12px' }} domain={[60, 85]} />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
-                labelStyle={{ color: '#94a3b8' }}
-              />
-              <Line type="monotone" dataKey="DCGM_FI_DEV_GPU_TEMP" stroke="#f97316" strokeWidth={2} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
+          {chartLoading.temperature ? (
+            <div className="w-full h-[250px] flex items-center justify-center">
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-8 h-8 border-2 border-orange-400 border-t-transparent rounded-full animate-spin"></div>
+                <div className="text-slate-400 text-sm">Loading temperature data...</div>
+              </div>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={250}>
+              <LineChart data={timeSeriesData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
+                <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '12px' }} />
+                <YAxis stroke="#64748b" style={{ fontSize: '12px' }} domain={[60, 85]} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#94a3b8' }}
+                  formatter={(value) => [Number(value).toFixed(2) + '°C', 'Temperature']}
+                />
+                <Line type="monotone" dataKey="DCGM_FI_DEV_GPU_TEMP" stroke="#f97316" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
 
@@ -1005,24 +1015,34 @@ ORDER BY timestamp DESC;
               <Maximize2 className="w-4 h-4" />
             </button>
           </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <AreaChart data={timeSeriesData}>
-              <defs>
-                <linearGradient id="memGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3}/>
-                  <stop offset="95%" stopColor="#a855f7" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-              <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '10px' }} />
-              <YAxis stroke="#64748b" style={{ fontSize: '10px' }} />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
-                labelStyle={{ color: '#94a3b8' }}
-              />
-              <Area type="monotone" dataKey="DCGM_FI_DEV_FB_USED" stroke="#a855f7" fill="url(#memGradient)" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
+          {chartLoading.memory ? (
+            <div className="w-full h-[180px] flex items-center justify-center">
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-6 h-6 border-2 border-purple-400 border-t-transparent rounded-full animate-spin"></div>
+                <div className="text-slate-400 text-xs">Loading memory data...</div>
+              </div>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={180}>
+              <AreaChart data={timeSeriesData}>
+                <defs>
+                  <linearGradient id="memGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#a855f7" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
+                <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '10px' }} />
+                <YAxis stroke="#64748b" style={{ fontSize: '10px' }} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#94a3b8' }}
+                  formatter={(value) => [Number(value).toFixed(2) + ' MB', 'Memory Used']}
+                />
+                <Area type="monotone" dataKey="DCGM_FI_DEV_FB_USED" stroke="#a855f7" fill="url(#memGradient)" strokeWidth={2} />
+              </AreaChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Power Consumption */}
@@ -1040,18 +1060,28 @@ ORDER BY timestamp DESC;
               <Maximize2 className="w-4 h-4" />
             </button>
           </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart data={timeSeriesData.slice(-8)}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-              <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '10px' }} />
-              <YAxis stroke="#64748b" style={{ fontSize: '10px' }} />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
-                labelStyle={{ color: '#94a3b8' }}
-              />
-              <Bar dataKey="DCGM_FI_DEV_POWER_USAGE" fill="#eab308" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          {chartLoading.power ? (
+            <div className="w-full h-[180px] flex items-center justify-center">
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-6 h-6 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin"></div>
+                <div className="text-slate-400 text-xs">Loading power data...</div>
+              </div>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={180}>
+              <BarChart data={timeSeriesData.slice(-8)}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
+                <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '10px' }} />
+                <YAxis stroke="#64748b" style={{ fontSize: '10px' }} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#94a3b8' }}
+                  formatter={(value) => [Number(value).toFixed(2) + 'W', 'Power Usage']}
+                />
+                <Bar dataKey="DCGM_FI_DEV_POWER_USAGE" fill="#eab308" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </div>
 
         {/* Clock Speeds */}
@@ -1069,20 +1099,30 @@ ORDER BY timestamp DESC;
               <Maximize2 className="w-4 h-4" />
             </button>
           </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <LineChart data={timeSeriesData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
-              <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '10px' }} />
-              <YAxis stroke="#64748b" style={{ fontSize: '10px' }} />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
-                labelStyle={{ color: '#94a3b8' }}
-              />
-              <Legend wrapperStyle={{ fontSize: '10px' }} />
-              <Line type="monotone" dataKey="DCGM_FI_DEV_SM_CLOCK" stroke="#3b82f6" strokeWidth={2} dot={false} name="SM Clock" />
-              <Line type="monotone" dataKey="DCGM_FI_DEV_MEM_CLOCK" stroke="#10b981" strokeWidth={2} dot={false} name="Mem Clock" />
-            </LineChart>
-          </ResponsiveContainer>
+          {chartLoading.clock ? (
+            <div className="w-full h-[180px] flex items-center justify-center">
+              <div className="flex flex-col items-center gap-2">
+                <div className="w-6 h-6 border-2 border-blue-400 border-t-transparent rounded-full animate-spin"></div>
+                <div className="text-slate-400 text-xs">Loading clock data...</div>
+              </div>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={180}>
+              <LineChart data={timeSeriesData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
+                <XAxis dataKey="time" stroke="#64748b" style={{ fontSize: '10px' }} />
+                <YAxis stroke="#64748b" style={{ fontSize: '10px' }} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
+                  labelStyle={{ color: '#94a3b8' }}
+                  formatter={(value, name) => [Number(value).toFixed(2) + ' MHz', name]}
+                />
+                <Legend wrapperStyle={{ fontSize: '10px' }} />
+                <Line type="monotone" dataKey="DCGM_FI_DEV_SM_CLOCK" stroke="#3b82f6" strokeWidth={2} dot={false} name="SM Clock" />
+                <Line type="monotone" dataKey="DCGM_FI_DEV_MEM_CLOCK" stroke="#10b981" strokeWidth={2} dot={false} name="Mem Clock" />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </div>
       </div>
 

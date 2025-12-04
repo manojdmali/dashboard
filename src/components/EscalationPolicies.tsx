@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Users, Clock, AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { Users, Clock, AlertTriangle, Plus, Trash2, X, Save } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface EscalationPolicy {
   id: string;
@@ -34,6 +35,44 @@ export function EscalationPolicies() {
       ],
     },
   ]);
+  
+  const [showAddPolicy, setShowAddPolicy] = useState(false);
+  const [newPolicy, setNewPolicy] = useState({
+    name: '',
+    enabled: true,
+    levels: [{ level: 1, waitTime: 0, notifyChannels: [''] }]
+  });
+
+  const handleAddPolicy = () => {
+    if (!newPolicy.name) {
+      toast.error('Please enter a policy name');
+      return;
+    }
+
+    const policy: EscalationPolicy = {
+      id: Date.now().toString(),
+      name: newPolicy.name,
+      enabled: newPolicy.enabled,
+      levels: newPolicy.levels.filter(level => level.notifyChannels[0])
+    };
+
+    setPolicies(prev => [...prev, policy]);
+    setNewPolicy({ name: '', enabled: true, levels: [{ level: 1, waitTime: 0, notifyChannels: [''] }] });
+    setShowAddPolicy(false);
+    toast.success(`Escalation policy "${policy.name}" created`);
+  };
+
+  const handleDeletePolicy = (id: string) => {
+    const policy = policies.find(p => p.id === id);
+    setPolicies(prev => prev.filter(p => p.id !== id));
+    toast.success(`Policy "${policy?.name}" deleted`);
+  };
+
+  const handleTogglePolicy = (id: string) => {
+    setPolicies(prev => prev.map(p => 
+      p.id === id ? { ...p, enabled: !p.enabled } : p
+    ));
+  };
 
   return (
     <div>
@@ -42,7 +81,10 @@ export function EscalationPolicies() {
           <h3 className="text-slate-100 text-lg mb-1">Escalation Policies</h3>
           <p className="text-slate-400 text-sm">Define how alerts escalate if not acknowledged</p>
         </div>
-        <button className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-orange-600 to-red-600 text-white rounded-xl hover:from-orange-500 hover:to-red-500 transition-all shadow-lg">
+        <button 
+          onClick={() => setShowAddPolicy(true)}
+          className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-orange-600 to-red-600 text-white rounded-xl hover:from-orange-500 hover:to-red-500 transition-all shadow-lg"
+        >
           <Plus className="w-4 h-4" />
           Add Policy
         </button>
@@ -65,14 +107,20 @@ export function EscalationPolicies() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <span className={`px-3 py-1 rounded-full text-xs ${
-                  policy.enabled
-                    ? 'bg-green-500/20 text-green-400 border border-green-500/30'
-                    : 'bg-slate-700/30 text-slate-400'
-                }`}>
+                <button
+                  onClick={() => handleTogglePolicy(policy.id)}
+                  className={`px-3 py-1 rounded-full text-xs transition-colors ${
+                    policy.enabled
+                      ? 'bg-green-500/20 text-green-400 border border-green-500/30 hover:bg-green-500/30'
+                      : 'bg-slate-700/30 text-slate-400 hover:bg-slate-600/30'
+                  }`}
+                >
                   {policy.enabled ? 'Enabled' : 'Disabled'}
-                </span>
-                <button className="p-2 hover:bg-red-500/20 rounded-lg transition-colors">
+                </button>
+                <button 
+                  onClick={() => handleDeletePolicy(policy.id)}
+                  className="p-2 hover:bg-red-500/20 rounded-lg transition-colors"
+                >
                   <Trash2 className="w-4 h-4 text-red-400" />
                 </button>
               </div>
@@ -120,6 +168,64 @@ export function EscalationPolicies() {
           </div>
         ))}
       </div>
+
+      {/* Add Policy Modal */}
+      {showAddPolicy && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-lg w-full shadow-2xl">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-slate-100 text-lg">Add Escalation Policy</h3>
+              <button
+                onClick={() => setShowAddPolicy(false)}
+                className="p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800/50 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Policy Name *</label>
+                <input
+                  type="text"
+                  value={newPolicy.name}
+                  onChange={(e) => setNewPolicy({ ...newPolicy, name: e.target.value })}
+                  placeholder="Critical GPU Temperature Escalation"
+                  className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-orange-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 text-sm mb-3">Notification Channel</label>
+                <select
+                  value={newPolicy.levels[0]?.notifyChannels[0] || ''}
+                  onChange={(e) => setNewPolicy(prev => ({
+                    ...prev,
+                    levels: [{ level: 1, waitTime: 0, notifyChannels: [e.target.value] }]
+                  }))}
+                  className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-orange-600"
+                >
+                  <option value="">Select Channel</option>
+                  <option value="Slack">Slack</option>
+                  <option value="Email">Email</option>
+                  <option value="SMS">SMS</option>
+                  <option value="PagerDuty">PagerDuty</option>
+                  <option value="Phone Call">Phone Call</option>
+                  <option value="Teams">Microsoft Teams</option>
+                </select>
+              </div>
+
+              <button
+                onClick={handleAddPolicy}
+                className="w-full px-4 py-2 bg-gradient-to-r from-orange-600 to-red-600 text-white rounded-lg hover:from-orange-500 hover:to-red-500 transition-all flex items-center justify-center gap-2"
+              >
+                <Save className="w-4 h-4" />
+                Create Policy
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

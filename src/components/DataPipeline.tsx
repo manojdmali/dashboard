@@ -42,8 +42,19 @@ export function DataPipeline() {
   return (
     <div>
       <div className="mb-6">
-        <h2 className="text-slate-100 mb-1 text-2xl">Data Collection Pipeline</h2>
-        <p className="text-slate-400">Real-time monitoring of GPU data collection and storage infrastructure</p>
+        <div className="flex items-center gap-4 mb-2">
+          <div className="w-12 h-12 bg-gradient-to-br from-cyan-500/20 to-blue-600/20 rounded-xl flex items-center justify-center border border-cyan-500/30 backdrop-blur-sm">
+            <Database className="w-6 h-6 text-cyan-400" />
+          </div>
+          <div>
+            <h2 className="text-slate-100 text-3xl font-bold">GPU Data Collection Pipeline</h2>
+            <div className="flex items-center gap-2 mt-1">
+              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+              <span className="text-green-400 text-sm font-medium">DCGM Pipeline Active</span>
+            </div>
+          </div>
+        </div>
+        <p className="text-slate-400">Real-time GPU telemetry collection via DCGM agents and time-series storage</p>
       </div>
 
       {/* Pipeline Status Overview */}
@@ -66,7 +77,7 @@ export function DataPipeline() {
               <Activity className="w-6 h-6 text-blue-400" />
             </div>
             <div>
-              <div className="text-sm text-slate-400">Active GPUs</div>
+              <div className="text-sm text-slate-400">GPU Nodes</div>
               <div className="text-lg text-blue-400">{collectorStats.nvidia.active + collectorStats.amd.active}</div>
             </div>
           </div>
@@ -78,7 +89,7 @@ export function DataPipeline() {
               <Zap className="w-6 h-6 text-purple-400" />
             </div>
             <div>
-              <div className="text-sm text-slate-400">Metrics/sec</div>
+              <div className="text-sm text-slate-400">DCGM Metrics/sec</div>
               <div className="text-lg text-purple-400">{kafkaStatus.messagesPerSec}</div>
             </div>
           </div>
@@ -99,7 +110,7 @@ export function DataPipeline() {
 
       {/* Data Collection Flow */}
       <div className="bg-slate-900/50 backdrop-blur-xl border border-slate-800/50 rounded-2xl p-6 mb-6 shadow-xl">
-        <h3 className="text-slate-100 mb-6 text-xl">Data Collection Flow</h3>
+        <h3 className="text-slate-100 mb-6 text-xl">GPU Telemetry Collection Flow</h3>
         
         <div className="grid grid-cols-5 gap-4 items-center">
           {/* DCGM Collector */}

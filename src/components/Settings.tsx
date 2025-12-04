@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Bell, Monitor, Thermometer, Save, RefreshCw } from 'lucide-react';
+import { DataSourceConfig } from './DataSourceConfig';
 
 export function Settings() {
   const [settings, setSettings] = useState({
@@ -33,6 +34,11 @@ export function Settings() {
       </div>
 
       <div className="space-y-6">
+        {/* Data Source Configuration */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-6">
+          <DataSourceConfig onConfigChange={(config) => console.log('Config changed:', config)} />
+        </div>
+
         {/* Monitoring Settings */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-6">
           <div className="flex items-center gap-3 mb-6">

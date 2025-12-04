@@ -11,12 +11,12 @@ export function PerformanceMetrics() {
       const now = Date.now();
       return Array.from({ length: points }, (_, i) => ({
         time: new Date(now - (points - i) * 2000).toLocaleTimeString(),
-        gpuUsage: Math.random() * 40 + 40,
-        temperature: Math.random() * 15 + 65,
-        memoryUsage: Math.random() * 10 + 60,
-        powerDraw: Math.random() * 100 + 280,
-        fanSpeed: Math.random() * 30 + 50,
-        clockSpeed: Math.random() * 400 + 1900,
+        gpuUsage: Number((Math.random() * 40 + 40).toFixed(2)),
+        temperature: Number((Math.random() * 15 + 65).toFixed(2)),
+        memoryUsage: Number((Math.random() * 10 + 60).toFixed(2)),
+        powerDraw: Number((Math.random() * 100 + 280).toFixed(2)),
+        fanSpeed: Number((Math.random() * 30 + 50).toFixed(2)),
+        clockSpeed: Number((Math.random() * 400 + 1900).toFixed(2)),
       }));
     };
 
@@ -28,12 +28,12 @@ export function PerformanceMetrics() {
         const lastPoint = prev[prev.length - 1];
         newData.push({
           time: new Date().toLocaleTimeString(),
-          gpuUsage: Math.max(20, Math.min(100, lastPoint.gpuUsage + (Math.random() - 0.5) * 15)),
-          temperature: Math.max(60, Math.min(85, lastPoint.temperature + (Math.random() - 0.5) * 3)),
-          memoryUsage: Math.max(40, Math.min(100, lastPoint.memoryUsage + (Math.random() - 0.5) * 8)),
-          powerDraw: Math.max(200, Math.min(450, lastPoint.powerDraw + (Math.random() - 0.5) * 40)),
-          fanSpeed: Math.max(30, Math.min(100, lastPoint.fanSpeed + (Math.random() - 0.5) * 10)),
-          clockSpeed: Math.max(1500, Math.min(2500, lastPoint.clockSpeed + (Math.random() - 0.5) * 200)),
+          gpuUsage: Number(Math.max(20, Math.min(100, lastPoint.gpuUsage + (Math.random() - 0.5) * 15)).toFixed(2)),
+          temperature: Number(Math.max(60, Math.min(85, lastPoint.temperature + (Math.random() - 0.5) * 3)).toFixed(2)),
+          memoryUsage: Number(Math.max(40, Math.min(100, lastPoint.memoryUsage + (Math.random() - 0.5) * 8)).toFixed(2)),
+          powerDraw: Number(Math.max(200, Math.min(450, lastPoint.powerDraw + (Math.random() - 0.5) * 40)).toFixed(2)),
+          fanSpeed: Number(Math.max(30, Math.min(100, lastPoint.fanSpeed + (Math.random() - 0.5) * 10)).toFixed(2)),
+          clockSpeed: Number(Math.max(1500, Math.min(2500, lastPoint.clockSpeed + (Math.random() - 0.5) * 200)).toFixed(2)),
         });
         return newData;
       });
@@ -74,7 +74,7 @@ export function PerformanceMetrics() {
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-slate-100">GPU Utilization</h3>
             <div className="text-blue-400">
-              {Math.round(currentMetrics.gpuUsage || 0)}%
+              {(currentMetrics.gpuUsage || 0).toFixed(2)}%
             </div>
           </div>
           <ResponsiveContainer width="100%" height={250}>
@@ -102,7 +102,7 @@ export function PerformanceMetrics() {
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-slate-100">Temperature</h3>
             <div className="text-orange-400">
-              {Math.round(currentMetrics.temperature || 0)}°C
+              {(currentMetrics.temperature || 0).toFixed(2)}°C
             </div>
           </div>
           <ResponsiveContainer width="100%" height={250}>
@@ -130,7 +130,7 @@ export function PerformanceMetrics() {
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-slate-100">Memory Usage</h3>
             <div className="text-purple-400">
-              {Math.round(currentMetrics.memoryUsage || 0)}%
+              {(currentMetrics.memoryUsage || 0).toFixed(2)}%
             </div>
           </div>
           <ResponsiveContainer width="100%" height={250}>
@@ -159,10 +159,10 @@ export function PerformanceMetrics() {
             <h3 className="text-slate-100">Power Draw & Clock Speed</h3>
             <div className="flex gap-6">
               <div className="text-yellow-400">
-                {Math.round(currentMetrics.powerDraw || 0)}W
+                {(currentMetrics.powerDraw || 0).toFixed(2)}W
               </div>
               <div className="text-cyan-400">
-                {Math.round(currentMetrics.clockSpeed || 0)} MHz
+                {(currentMetrics.clockSpeed || 0).toFixed(2)} MHz
               </div>
             </div>
           </div>

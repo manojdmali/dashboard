@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { AlertTriangle, CheckCircle, XCircle, Info, Clock, Filter, Trash2, Check, Archive } from 'lucide-react';
+import { AlertTriangle, CheckCircle, XCircle, Info, Clock, Filter, Trash2, Check, Archive, Plus, X, Save } from 'lucide-react';
 import { AlertRules } from './AlertRules';
 import { NotificationChannels } from './NotificationChannels';
 import { EscalationPolicies } from './EscalationPolicies';
@@ -18,6 +18,18 @@ interface Alert {
   acknowledged: boolean;
   acknowledgedBy?: string;
   acknowledgedAt?: Date;
+}
+
+interface AlertPolicy {
+  id: string;
+  name: string;
+  metric: string;
+  condition: 'greater_than' | 'less_than' | 'equals';
+  threshold: number;
+  severity: 'info' | 'warning' | 'critical';
+  enabled: boolean;
+  description: string;
+  createdAt: Date;
 }
 
 export function Alerts() {
@@ -97,6 +109,33 @@ export function Alerts() {
 
   const [filterType, setFilterType] = useState<'all' | 'info' | 'warning' | 'critical' | 'success'>('all');
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+  const [filterMetric, setFilterMetric] = useState<string>('all');
+  const [filterTimeRange, setFilterTimeRange] = useState<'1h' | '6h' | '24h' | '7d' | 'all'>('all');
+  const [sortBy, setSortBy] = useState<'timestamp' | 'type' | 'metric'>('timestamp');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [showAddPolicy, setShowAddPolicy] = useState(false);
+  const [policies, setPolicies] = useState<AlertPolicy[]>([
+    {
+      id: '1',
+      name: 'High Temperature Alert',
+      metric: 'Temperature',
+      condition: 'greater_than',
+      threshold: 85,
+      severity: 'critical',
+      enabled: true,
+      description: 'Alert when GPU temperature exceeds 85°C',
+      createdAt: new Date(Date.now() - 86400000)
+    }
+  ]);
+  const [newPolicy, setNewPolicy] = useState<Omit<AlertPolicy, 'id' | 'createdAt'>>({
+    name: '',
+    metric: 'Temperature',
+    condition: 'greater_than',
+    threshold: 80,
+    severity: 'warning',
+    enabled: true,
+    description: ''
+  });
 
   useEffect(() => {
     // Simulate random alerts
@@ -128,9 +167,40 @@ export function Alerts() {
     return () => clearInterval(interval);
   }, []);
 
+  const getTimeRangeFilter = (timeRange: string) => {
+    const now = Date.now();
+    switch (timeRange) {
+      case '1h': return now - 60 * 60 * 1000;
+      case '6h': return now - 6 * 60 * 60 * 1000;
+      case '24h': return now - 24 * 60 * 60 * 1000;
+      case '7d': return now - 7 * 24 * 60 * 60 * 1000;
+      default: return 0;
+    }
+  };
+
+  const uniqueMetrics = [...new Set(alerts.filter(a => a.metric).map(a => a.metric))];
+
   const filteredAlerts = alerts
     .filter(alert => filterType === 'all' || alert.type === filterType)
-    .filter(alert => !showUnreadOnly || !alert.read);
+    .filter(alert => !showUnreadOnly || !alert.read)
+    .filter(alert => filterMetric === 'all' || alert.metric === filterMetric)
+    .filter(alert => filterTimeRange === 'all' || alert.timestamp.getTime() >= getTimeRangeFilter(filterTimeRange))
+    .sort((a, b) => {
+      let comparison = 0;
+      switch (sortBy) {
+        case 'timestamp':
+          comparison = a.timestamp.getTime() - b.timestamp.getTime();
+          break;
+        case 'type':
+          const typeOrder = { critical: 0, warning: 1, info: 2, success: 3 };
+          comparison = typeOrder[a.type] - typeOrder[b.type];
+          break;
+        case 'metric':
+          comparison = (a.metric || '').localeCompare(b.metric || '');
+          break;
+      }
+      return sortOrder === 'desc' ? -comparison : comparison;
+    });
 
   const handleMarkAsRead = (id: string) => {
     setAlerts(prev => prev.map(alert => 
@@ -162,6 +232,44 @@ export function Alerts() {
 
   const handleBulkAcknowledge = () => {
     setAlerts(prev => prev.map(alert => ({ ...alert, acknowledged: true, acknowledgedBy: 'user@company.com', acknowledgedAt: new Date() })));
+  };
+
+  const handleAddPolicy = () => {
+    if (!newPolicy.name || !newPolicy.description) {
+      toast.error('Please fill all required fields');
+      return;
+    }
+
+    const policy: AlertPolicy = {
+      ...newPolicy,
+      id: Date.now().toString(),
+      createdAt: new Date()
+    };
+
+    setPolicies(prev => [policy, ...prev]);
+    setNewPolicy({
+      name: '',
+      metric: 'Temperature',
+      condition: 'greater_than',
+      threshold: 80,
+      severity: 'warning',
+      enabled: true,
+      description: ''
+    });
+    setShowAddPolicy(false);
+    toast.success(`Policy "${policy.name}" created successfully`);
+  };
+
+  const handleDeletePolicy = (id: string) => {
+    const policy = policies.find(p => p.id === id);
+    setPolicies(prev => prev.filter(p => p.id !== id));
+    toast.success(`Policy "${policy?.name}" deleted`);
+  };
+
+  const handleTogglePolicy = (id: string) => {
+    setPolicies(prev => prev.map(p => 
+      p.id === id ? { ...p, enabled: !p.enabled } : p
+    ));
   };
 
   const getAlertIcon = (type: Alert['type']) => {
@@ -258,6 +366,13 @@ export function Alerts() {
                 <Check className="w-4 h-4 inline mr-2" />
                 Acknowledge All
               </button>
+              <button
+                onClick={() => setShowAddPolicy(true)}
+                className="px-4 py-2 bg-cyan-600/20 text-cyan-400 rounded-xl hover:bg-cyan-600/30 transition-colors text-sm border border-cyan-500/30"
+              >
+                <Plus className="w-4 h-4 inline mr-2" />
+                Add Policy
+              </button>
             </div>
             <button
               onClick={handleClearAll}
@@ -291,139 +406,359 @@ export function Alerts() {
             </div>
           </div>
 
-          {/* Filters */}
-          <div className="flex items-center gap-4 mb-6">
-            <div className="flex items-center gap-2">
-              <Filter className="w-5 h-5 text-slate-400" />
-              <span className="text-slate-400 text-sm">Filter:</span>
+          {/* Enhanced Filters */}
+          <div className="bg-slate-900/50 border border-slate-800/50 rounded-xl p-4 mb-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Filter className="w-4 h-4 text-cyan-400" />
+              <span className="text-slate-100 font-medium">Filters & Sorting</span>
             </div>
-            <div className="flex gap-2">
-              {(['all', 'critical', 'warning', 'info', 'success'] as const).map((type) => (
-                <button
-                  key={type}
-                  onClick={() => setFilterType(type)}
-                  className={`px-4 py-2 rounded-lg text-sm transition-colors capitalize ${
-                    filterType === type
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
-                  }`}
+            
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Alert Type Filter */}
+              <div>
+                <label className="block text-slate-400 text-xs mb-2">Alert Type</label>
+                <select
+                  value={filterType}
+                  onChange={(e) => setFilterType(e.target.value as any)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-600"
                 >
-                  {type}
-                </button>
-              ))}
+                  <option value="all">All Types</option>
+                  <option value="critical">Critical</option>
+                  <option value="warning">Warning</option>
+                  <option value="info">Info</option>
+                  <option value="success">Success</option>
+                </select>
+              </div>
+
+              {/* Metric Filter */}
+              <div>
+                <label className="block text-slate-400 text-xs mb-2">Metric</label>
+                <select
+                  value={filterMetric}
+                  onChange={(e) => setFilterMetric(e.target.value)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                >
+                  <option value="all">All Metrics</option>
+                  {uniqueMetrics.map(metric => (
+                    <option key={metric} value={metric}>{metric}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Time Range Filter */}
+              <div>
+                <label className="block text-slate-400 text-xs mb-2">Time Range</label>
+                <select
+                  value={filterTimeRange}
+                  onChange={(e) => setFilterTimeRange(e.target.value as any)}
+                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                >
+                  <option value="all">All Time</option>
+                  <option value="1h">Last Hour</option>
+                  <option value="6h">Last 6 Hours</option>
+                  <option value="24h">Last 24 Hours</option>
+                  <option value="7d">Last 7 Days</option>
+                </select>
+              </div>
+
+              {/* Sort Options */}
+              <div>
+                <label className="block text-slate-400 text-xs mb-2">Sort By</label>
+                <div className="flex gap-1">
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                  >
+                    <option value="timestamp">Time</option>
+                    <option value="type">Severity</option>
+                    <option value="metric">Metric</option>
+                  </select>
+                  <button
+                    onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                    className="px-2 py-2 bg-slate-800 border border-slate-700 rounded-lg text-slate-400 hover:text-cyan-400 transition-colors"
+                    title={`Sort ${sortOrder === 'asc' ? 'Descending' : 'Ascending'}`}
+                  >
+                    {sortOrder === 'desc' ? '↓' : '↑'}
+                  </button>
+                </div>
+              </div>
             </div>
-            <label className="flex items-center gap-2 ml-auto cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showUnreadOnly}
-                onChange={(e) => setShowUnreadOnly(e.target.checked)}
-                className="w-4 h-4 rounded bg-slate-800 border-slate-600 text-blue-600 focus:ring-2 focus:ring-blue-600"
-              />
-              <span className="text-slate-300 text-sm">Unread only</span>
-            </label>
+
+            {/* Quick Filters */}
+            <div className="flex items-center gap-2 mt-4 pt-4 border-t border-slate-800/50">
+              <span className="text-slate-400 text-xs">Quick:</span>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showUnreadOnly}
+                  onChange={(e) => setShowUnreadOnly(e.target.checked)}
+                  className="w-3 h-3 rounded bg-slate-800 border-slate-600 text-cyan-600 focus:ring-1 focus:ring-cyan-600"
+                />
+                <span className="text-slate-300 text-xs">Unread only</span>
+              </label>
+              <span className="text-slate-600 mx-2">•</span>
+              <span className="text-slate-400 text-xs">{filteredAlerts.length} of {alerts.length} alerts</span>
+            </div>
           </div>
 
-          {/* Alerts List */}
-          <div className="space-y-4 mb-6">
+          {/* Compact Alerts List */}
+          <div className="bg-slate-900/50 border border-slate-800/50 rounded-xl overflow-hidden">
             {filteredAlerts.length === 0 ? (
-              <div className="bg-slate-900 border border-slate-800 rounded-lg p-12 text-center">
+              <div className="p-12 text-center">
                 <CheckCircle className="w-12 h-12 text-slate-600 mx-auto mb-4" />
-                <p className="text-slate-400">No alerts to display</p>
+                <p className="text-slate-400">No alerts match your filters</p>
               </div>
             ) : (
-              filteredAlerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  className={`bg-slate-900 border-l-4 rounded-lg p-6 transition-all ${
-                    getAlertColor(alert.type)
-                  } ${alert.read ? 'opacity-60' : ''}`}
-                >
-                  <div className="flex items-start gap-4">
-                    <div className={getTextColor(alert.type)}>
-                      {getAlertIcon(alert.type)}
-                    </div>
-                    
-                    <div className="flex-1">
-                      <div className="flex items-start justify-between mb-2">
-                        <div>
-                          <h3 className={`${getTextColor(alert.type)} mb-1`}>
-                            {alert.title}
-                            {!alert.read && (
-                              <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded text-xs bg-blue-500/20 text-blue-400">
-                                New
-                              </span>
+              <div className="divide-y divide-slate-800/50">
+                {filteredAlerts.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className={`p-4 hover:bg-slate-800/30 transition-all border-l-4 ${
+                      getAlertColor(alert.type)
+                    } ${alert.read ? 'opacity-70' : ''}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      {/* Alert Icon & Type */}
+                      <div className={`flex-shrink-0 ${getTextColor(alert.type)}`}>
+                        {getAlertIcon(alert.type)}
+                      </div>
+                      
+                      {/* Alert Content */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h4 className={`text-sm font-medium ${getTextColor(alert.type)} truncate`}>
+                                {alert.title}
+                              </h4>
+                              {!alert.read && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
+                                  New
+                                </span>
+                              )}
+                              {!alert.acknowledged && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-xs bg-yellow-500/20 text-yellow-400 border border-yellow-500/30">
+                                  Unack
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-slate-400 text-xs mb-2 line-clamp-2">{alert.message}</p>
+                            
+                            {/* Compact Metrics */}
+                            {(alert.metric || alert.value) && (
+                              <div className="flex items-center gap-4 text-xs">
+                                {alert.metric && (
+                                  <span className="text-slate-500">
+                                    <span className="text-slate-400">{alert.metric}:</span> {alert.value}
+                                  </span>
+                                )}
+                                {alert.threshold && (
+                                  <span className="text-slate-500">
+                                    <span className="text-slate-400">Threshold:</span> {alert.threshold}
+                                  </span>
+                                )}
+                              </div>
                             )}
-                          </h3>
-                          <p className="text-slate-300 text-sm">{alert.message}</p>
-                        </div>
-                        
-                        <button
-                          onClick={() => handleDeleteAlert(alert.id)}
-                          className="text-slate-500 hover:text-slate-300 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      {(alert.metric || alert.value || alert.threshold) && (
-                        <div className="grid grid-cols-3 gap-4 mt-4 p-3 bg-slate-800/50 rounded">
-                          {alert.metric && (
-                            <div>
-                              <div className="text-slate-500 text-xs mb-1">Metric</div>
-                              <div className="text-slate-300 text-sm">{alert.metric}</div>
-                            </div>
-                          )}
-                          {alert.value && (
-                            <div>
-                              <div className="text-slate-500 text-xs mb-1">Current Value</div>
-                              <div className="text-slate-300 text-sm">{alert.value}</div>
-                            </div>
-                          )}
-                          {alert.threshold && (
-                            <div>
-                              <div className="text-slate-500 text-xs mb-1">Threshold</div>
-                              <div className="text-slate-300 text-sm">{alert.threshold}</div>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between mt-4">
-                        <div className="flex items-center gap-2 text-slate-500 text-sm">
-                          <Clock className="w-4 h-4" />
-                          {alert.timestamp.toLocaleString()}
-                        </div>
-                        
-                        {!alert.read && (
-                          <button
-                            onClick={() => handleMarkAsRead(alert.id)}
-                            className="text-blue-400 hover:text-blue-300 text-sm transition-colors"
-                          >
-                            Mark as read
-                          </button>
-                        )}
-                      </div>
-
-                      {!alert.acknowledged && (
-                        <div className="flex items-center justify-between mt-4">
-                          <div className="flex items-center gap-2 text-slate-500 text-sm">
-                            <Check className="w-4 h-4" />
-                            Acknowledge
                           </div>
                           
-                          <button
-                            onClick={() => handleAcknowledgeAlert(alert.id)}
-                            className="text-blue-400 hover:text-blue-300 text-sm transition-colors"
-                          >
-                            Acknowledge
-                          </button>
+                          {/* Timestamp & Actions */}
+                          <div className="flex items-center gap-2 ml-4">
+                            <span className="text-slate-500 text-xs whitespace-nowrap">
+                              {alert.timestamp.toLocaleTimeString()}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {!alert.read && (
+                                <button
+                                  onClick={() => handleMarkAsRead(alert.id)}
+                                  className="p-1 text-slate-500 hover:text-cyan-400 transition-colors"
+                                  title="Mark as read"
+                                >
+                                  <Check className="w-3 h-3" />
+                                </button>
+                              )}
+                              {!alert.acknowledged && (
+                                <button
+                                  onClick={() => handleAcknowledgeAlert(alert.id)}
+                                  className="p-1 text-slate-500 hover:text-green-400 transition-colors"
+                                  title="Acknowledge"
+                                >
+                                  <CheckCircle className="w-3 h-3" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleDeleteAlert(alert.id)}
+                                className="p-1 text-slate-500 hover:text-red-400 transition-colors"
+                                title="Delete"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          </div>
                         </div>
-                      )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Alert Policies Section */}
+          <div className="mt-8">
+            <h3 className="text-slate-100 text-lg mb-4">Active Alert Policies ({policies.length})</h3>
+            <div className="bg-slate-900/50 border border-slate-800/50 rounded-xl overflow-hidden">
+              {policies.map((policy) => (
+                <div key={policy.id} className="p-4 border-b border-slate-800/50 last:border-b-0 hover:bg-slate-800/30 transition-colors">
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-3 mb-2">
+                        <h4 className="text-slate-100 font-medium">{policy.name}</h4>
+                        <span className={`px-2 py-1 rounded-full text-xs ${
+                          policy.severity === 'critical' ? 'bg-red-500/20 text-red-400' :
+                          policy.severity === 'warning' ? 'bg-orange-500/20 text-orange-400' :
+                          'bg-blue-500/20 text-blue-400'
+                        }`}>
+                          {policy.severity}
+                        </span>
+                        <span className={`px-2 py-1 rounded-full text-xs ${
+                          policy.enabled ? 'bg-green-500/20 text-green-400' : 'bg-slate-500/20 text-slate-400'
+                        }`}>
+                          {policy.enabled ? 'Enabled' : 'Disabled'}
+                        </span>
+                      </div>
+                      <p className="text-slate-400 text-sm mb-2">{policy.description}</p>
+                      <div className="flex items-center gap-4 text-xs text-slate-500">
+                        <span>{policy.metric} {policy.condition.replace('_', ' ')} {policy.threshold}</span>
+                        <span>Created {policy.createdAt.toLocaleDateString()}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleTogglePolicy(policy.id)}
+                        className={`px-3 py-1 rounded-lg text-xs transition-colors ${
+                          policy.enabled 
+                            ? 'bg-green-500/20 text-green-400 hover:bg-green-500/30' 
+                            : 'bg-slate-500/20 text-slate-400 hover:bg-slate-500/30'
+                        }`}
+                      >
+                        {policy.enabled ? 'Disable' : 'Enable'}
+                      </button>
+                      <button
+                        onClick={() => handleDeletePolicy(policy.id)}
+                        className="p-1 text-slate-500 hover:text-red-400 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
                 </div>
-              ))
-            )}
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Policy Modal */}
+      {showAddPolicy && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 max-w-md w-full shadow-2xl">
+            <div className="flex items-center justify-between mb-6">
+              <h3 className="text-slate-100 text-lg">Add Alert Policy</h3>
+              <button
+                onClick={() => setShowAddPolicy(false)}
+                className="p-2 text-slate-400 hover:text-slate-100 hover:bg-slate-800/50 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Policy Name *</label>
+                <input
+                  type="text"
+                  value={newPolicy.name}
+                  onChange={(e) => setNewPolicy({ ...newPolicy, name: e.target.value })}
+                  placeholder="High GPU Temperature"
+                  className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Metric</label>
+                  <select
+                    value={newPolicy.metric}
+                    onChange={(e) => setNewPolicy({ ...newPolicy, metric: e.target.value })}
+                    className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                  >
+                    <option value="Temperature">Temperature</option>
+                    <option value="Memory">Memory</option>
+                    <option value="Power">Power</option>
+                    <option value="Utilization">Utilization</option>
+                    <option value="Fan Speed">Fan Speed</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Condition</label>
+                  <select
+                    value={newPolicy.condition}
+                    onChange={(e) => setNewPolicy({ ...newPolicy, condition: e.target.value as any })}
+                    className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                  >
+                    <option value="greater_than">Greater than</option>
+                    <option value="less_than">Less than</option>
+                    <option value="equals">Equals</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Threshold</label>
+                  <input
+                    type="number"
+                    value={newPolicy.threshold}
+                    onChange={(e) => setNewPolicy({ ...newPolicy, threshold: parseFloat(e.target.value) })}
+                    className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 text-sm mb-2">Severity</label>
+                  <select
+                    value={newPolicy.severity}
+                    onChange={(e) => setNewPolicy({ ...newPolicy, severity: e.target.value as any })}
+                    className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600"
+                  >
+                    <option value="info">Info</option>
+                    <option value="warning">Warning</option>
+                    <option value="critical">Critical</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 text-sm mb-2">Description *</label>
+                <textarea
+                  value={newPolicy.description}
+                  onChange={(e) => setNewPolicy({ ...newPolicy, description: e.target.value })}
+                  placeholder="Describe when this alert should trigger..."
+                  rows={3}
+                  className="w-full bg-slate-800/50 border border-slate-700/30 rounded-lg px-4 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600 resize-none"
+                />
+              </div>
+
+              <button
+                onClick={handleAddPolicy}
+                className="w-full px-4 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-lg hover:shadow-lg hover:shadow-cyan-500/20 transition-all flex items-center justify-center gap-2"
+              >
+                <Save className="w-4 h-4" />
+                Create Policy
+              </button>
+            </div>
           </div>
         </div>
       )}
