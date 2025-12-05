@@ -1,7 +1,14 @@
 // API service for GPU monitoring data
+export interface InfluxDBConfig {
+  url: string;
+  token: string;
+  org: string;
+  bucket: string;
+}
+
 export interface APIConfig {
   baseUrl: string;
-  dataSource: 'mock' | 'prometheus' | 'timescaledb';
+  dataSource: 'mock' | 'prometheus' | 'timescaledb' | 'influxdb';
   prometheusUrl?: string;
   endpoints: {
     metrics: string;
@@ -49,9 +56,11 @@ export interface ServerMetrics {
 
 export class GPUMonitoringAPI {
   private config: APIConfig;
+  private influxConfig?: InfluxDBConfig;
 
-  constructor(config: APIConfig) {
+  constructor(config: APIConfig, influxConfig?: InfluxDBConfig) {
     this.config = config;
+    this.influxConfig = influxConfig;
   }
 
   async fetchTimeSeriesData(timeRange: string = '15m'): Promise<any[]> {
@@ -60,6 +69,8 @@ export class GPUMonitoringAPI {
         return this.fetchPrometheusData(timeRange);
       case 'timescaledb':
         return this.fetchTimescaleData(timeRange);
+      case 'influxdb':
+        return this.fetchInfluxDBData(timeRange);
       case 'mock':
       default:
         return this.getMockTimeSeriesData();
@@ -105,6 +116,60 @@ export class GPUMonitoringAPI {
     } catch (error) {
       return this.getMockTimeSeriesData();
     }
+  }
+
+  private async fetchInfluxDBData(timeRange: string): Promise<any[]> {
+    if (!this.influxConfig) return this.getMockTimeSeriesData();
+    
+    const query = `from(bucket: "${this.influxConfig.bucket}")
+      |> range(start: -${timeRange})
+      |> filter(fn: (r) => r._measurement == "gpu_metrics")
+      |> pivot(rowKey:["_time"], columnKey: ["_field"], valueColumn: "_value")`;
+    
+    try {
+      const response = await fetch(`${this.influxConfig.url}/api/v2/query?org=${this.influxConfig.org}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Token ${this.influxConfig.token}`,
+          'Content-Type': 'application/vnd.flux',
+          'Accept': 'application/csv'
+        },
+        body: query
+      });
+      
+      if (!response.ok) throw new Error('InfluxDB query failed');
+      const csvData = await response.text();
+      return this.parseInfluxCSV(csvData);
+    } catch (error) {
+      return this.getMockTimeSeriesData();
+    }
+  }
+
+  private parseInfluxCSV(csvData: string): any[] {
+    const lines = csvData.split('\n').filter(line => line.trim());
+    if (lines.length < 2) return this.getMockTimeSeriesData();
+    
+    const headers = lines[0].split(',');
+    const data = [];
+    
+    for (let i = 1; i < lines.length; i++) {
+      const values = lines[i].split(',');
+      const row: any = {};
+      
+      headers.forEach((header, index) => {
+        if (header === '_time') {
+          const timestamp = new Date(values[index]).getTime();
+          row.timestamp = timestamp / 1000;
+          row.time = new Date(timestamp).toLocaleTimeString();
+        } else if (header.startsWith('DCGM_')) {
+          row[header] = Number(parseFloat(values[index]).toFixed(2)) || 0;
+        }
+      });
+      
+      if (row.timestamp) data.push(row);
+    }
+    
+    return data.length > 0 ? data : this.getMockTimeSeriesData();
   }
 
   private parseTimeRange(timeRange: string): number {
@@ -311,11 +376,18 @@ export class GPUMonitoringAPI {
 // Default API configuration
 export const defaultAPIConfig: APIConfig = {
   baseUrl: import.meta.env.VITE_API_URL || '',
-  dataSource: (import.meta.env.VITE_DATA_SOURCE as 'mock' | 'prometheus' | 'timescaledb') || 'mock',
+  dataSource: (import.meta.env.VITE_DATA_SOURCE as 'mock' | 'prometheus' | 'timescaledb' | 'influxdb') || 'mock',
   prometheusUrl: import.meta.env.VITE_PROMETHEUS_URL || 'https://demo.promlabs.com',
   endpoints: {
     metrics: '/metrics/timeseries',
     gpus: '/gpus',
     servers: '/servers'
   }
+};
+
+export const defaultInfluxDBConfig: InfluxDBConfig = {
+  url: import.meta.env.VITE_INFLUXDB_URL || 'http://localhost:8086',
+  token: import.meta.env.VITE_INFLUXDB_TOKEN || '',
+  org: import.meta.env.VITE_INFLUXDB_ORG || '',
+  bucket: import.meta.env.VITE_INFLUXDB_BUCKET || 'gpu_metrics'
 };

@@ -92,13 +92,19 @@ export function Dashboard({ filters }: DashboardProps) {
   const [expandedChart, setExpandedChart] = useState<string | null>(null);
 
   // Data source configuration
-  const [dataSource, setDataSource] = useState<'mock' | 'prometheus' | 'timescaledb'>('mock');
+  const [dataSource, setDataSource] = useState<'mock' | 'prometheus' | 'timescaledb' | 'influxdb'>('mock');
   const [prometheusUrl, setPrometheusUrl] = useState('http://localhost:9090');
   const [timescaledbConfig, setTimescaledbConfig] = useState({
     host: 'localhost',
     port: '5432',
     database: 'gpu_metrics',
     table: 'dcgm_metrics',
+  });
+  const [influxdbConfig, setInfluxdbConfig] = useState({
+    url: 'http://localhost:8086',
+    token: '',
+    org: '',
+    bucket: 'gpu_metrics',
   });
 
   // Time series data
@@ -565,6 +571,21 @@ ORDER BY timestamp DESC;
                   </div>
                 </label>
 
+                <label className="flex items-center gap-3 p-3 bg-slate-800/30 border border-slate-700/30 rounded-lg cursor-pointer hover:bg-slate-800/50 transition-colors">
+                  <input
+                    type="radio"
+                    name="dataSource"
+                    value="influxdb"
+                    checked={dataSource === 'influxdb'}
+                    onChange={(e) => setDataSource(e.target.value as any)}
+                    className="w-4 h-4 text-cyan-500"
+                  />
+                  <div className="flex-1">
+                    <div className="text-slate-100 text-sm">InfluxDB</div>
+                    <div className="text-slate-500 text-xs">Time-series database</div>
+                  </div>
+                </label>
+
                 <button
                   onClick={exportPrometheusConfig}
                   className="w-full px-3 py-2 bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 rounded-lg text-sm hover:bg-cyan-500/20 transition-colors"
@@ -578,6 +599,40 @@ ORDER BY timestamp DESC;
                 >
                   Export TimescaleDB Schema
                 </button>
+
+                {dataSource === 'influxdb' && (
+                  <div className="mt-4 space-y-3 p-3 bg-slate-900/50 border border-slate-700/30 rounded-lg">
+                    <div className="text-slate-300 text-sm mb-2">InfluxDB Configuration</div>
+                    <input
+                      type="text"
+                      placeholder="URL (http://localhost:8086)"
+                      value={influxdbConfig.url}
+                      onChange={(e) => setInfluxdbConfig({...influxdbConfig, url: e.target.value})}
+                      className="w-full bg-slate-800/50 border border-slate-700/30 rounded px-3 py-2 text-xs text-slate-300"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Token"
+                      value={influxdbConfig.token}
+                      onChange={(e) => setInfluxdbConfig({...influxdbConfig, token: e.target.value})}
+                      className="w-full bg-slate-800/50 border border-slate-700/30 rounded px-3 py-2 text-xs text-slate-300"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Organization"
+                      value={influxdbConfig.org}
+                      onChange={(e) => setInfluxdbConfig({...influxdbConfig, org: e.target.value})}
+                      className="w-full bg-slate-800/50 border border-slate-700/30 rounded px-3 py-2 text-xs text-slate-300"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Bucket (gpu_metrics)"
+                      value={influxdbConfig.bucket}
+                      onChange={(e) => setInfluxdbConfig({...influxdbConfig, bucket: e.target.value})}
+                      className="w-full bg-slate-800/50 border border-slate-700/30 rounded px-3 py-2 text-xs text-slate-300"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 
