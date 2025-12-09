@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Dashboard } from './components/Dashboard';
+import { DashboardV3 } from './components/DashboardV3';
+import { GrafanaIframe } from './components/GrafanaIframe';
 import { PerformanceMetrics } from './components/PerformanceMetrics';
 import { ProcessList } from './components/ProcessList';
 import { Settings } from './components/Settings';
@@ -14,8 +16,10 @@ import { GlobalFilters } from './components/GlobalFilters';
 import { GrafanaAnalytics } from './components/GrafanaAnalytics';
 import { Activity, TrendingUp, List, Settings as SettingsIcon, BarChart3, Bell, AlertTriangle, GitBranch, AlertOctagon, Blocks, Terminal, LineChart, Maximize2, Minimize2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Toaster } from 'sonner@2.0.3';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
 
-type Screen = 'dashboard' | 'performance' | 'processes' | 'historical' | 'grafana' | 'pipeline' | 'errors' | 'integrations' | 'console' | 'alerts' | 'settings';
+type Screen = 'dashboard' | 'dashboardv3' | 'performance' | 'processes' | 'historical' | 'grafana' | 'grafana-iframe' | 'pipeline' | 'errors' | 'integrations' | 'console' | 'alerts' | 'settings';
 
 interface FilterState {
   dataCenter: string;
@@ -70,6 +74,8 @@ export default function App() {
 
   const navigation = [
     { id: 'dashboard' as Screen, label: 'Dashboard', icon: Activity },
+    { id: 'dashboardv3' as Screen, label: 'Dashboard V3', icon: LineChart },
+    { id: 'grafana-iframe' as Screen, label: 'External Grafana', icon: Activity },
     { id: 'performance' as Screen, label: 'Performance', icon: TrendingUp },
     { id: 'processes' as Screen, label: 'Processes', icon: List },
     { id: 'historical' as Screen, label: 'Historical Data', icon: BarChart3 },
@@ -83,8 +89,9 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-slate-100">
-      <Toaster position="top-right" theme="dark" />
+    <DndProvider backend={HTML5Backend}>
+      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-slate-100">
+        <Toaster position="top-right" theme="dark" />
       
       {/* Global Filter Popup - Render at root level */}
       {showFilters && (
@@ -207,6 +214,12 @@ export default function App() {
                       <div className="text-xs text-slate-500 mb-1">Tenant ID</div>
                       <div className="text-sm text-purple-400">tenant_12345</div>
                     </div>
+                    <div className="bg-slate-800/30 rounded-lg p-3 border border-slate-700/30 hover:bg-slate-800/40 transition-colors">
+                      <div className="text-xs text-slate-500 mb-1">Grafana URL</div>
+                      <div className="text-xs text-cyan-400 truncate" title={import.meta.env.VITE_GRAFANA_URL || 'Not configured'}>
+                        {import.meta.env.VITE_GRAFANA_URL ? new URL(import.meta.env.VITE_GRAFANA_URL).hostname : 'Not configured'}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -287,6 +300,8 @@ export default function App() {
 
           <div className={isFullscreen ? 'p-4' : 'p-8'}>
             {activeScreen === 'dashboard' && <Dashboard filters={filters} />}
+            {activeScreen === 'dashboardv3' && <DashboardV3 filters={filters} />}
+            {activeScreen === 'grafana-iframe' && <GrafanaIframe />}
             {activeScreen === 'performance' && <PerformanceMetrics filters={filters} />}
             {activeScreen === 'processes' && <ProcessList filters={filters} />}
             {activeScreen === 'historical' && <HistoricalData filters={filters} />}
@@ -300,6 +315,7 @@ export default function App() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </DndProvider>
   );
 }
