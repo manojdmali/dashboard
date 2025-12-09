@@ -24,7 +24,7 @@ export function GrafanaIframe() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-gray-950">
+    <div className="min-h-screen h-full flex flex-col bg-gray-950">
       {/* Header */}
       <div className="bg-gray-900 border-b border-gray-700 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -88,7 +88,7 @@ export function GrafanaIframe() {
       )}
 
       {/* Iframe Container */}
-      <div className="flex-1 relative">
+      <div className="flex-1 relative" style={{ minHeight: 'calc(100vh - 80px)', height: '2000px' }}>
         {hasError ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-8">
             <AlertCircle className="w-16 h-16 text-red-500 mb-4" />
@@ -109,14 +109,17 @@ export function GrafanaIframe() {
             </button>
           </div>
         ) : (
-          <iframe
-            src={grafanaUrl}
-            className="w-full h-full border-0"
-            onLoad={handleIframeLoad}
-            onError={handleIframeError}
-            title="Grafana Dashboard"
-            sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
-          />
+          <div className="w-full h-full overflow-auto">
+            <iframe
+              src={grafanaUrl}
+              className="w-full border-0"
+              style={{ height: '2000px', minHeight: '100vh' }}
+              onLoad={handleIframeLoad}
+              onError={handleIframeError}
+              title="Grafana Dashboard"
+              sandbox="allow-same-origin allow-scripts allow-forms allow-popups"
+            />
+          </div>
         )}
         
         {isLoading && !hasError && (

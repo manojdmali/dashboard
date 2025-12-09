@@ -19,7 +19,7 @@ interface DashboardPanel {
   description: string;
   color: string;
   icon: string;
-  grafanaPanel: string;
+  grafanaUrl: string;
 }
 
 interface PrometheusConfig {
@@ -44,79 +44,43 @@ export function GrafanaAnalytics({ filters }: GrafanaAnalyticsProps) {
   const [connectionStatus, setConnectionStatus] = useState<'connected' | 'disconnected' | 'connecting'>('connected');
   const [lastSync, setLastSync] = useState(new Date());
 
-  // DCGM Metrics organized into dashboard panels
+  // Grafana Dashboard Panels
   const dashboardPanels: DashboardPanel[] = [
     {
-      id: 'gpu-utilization',
-      title: 'GPU Utilization',
-      metric: 'DCGM_FI_DEV_GPU_UTIL',
-      description: 'GPU compute utilization percentage across all devices',
-      color: 'cyan',
-      icon: 'activity',
-      grafanaPanel: 'd/gpu-overview/gpu-utilization?orgId=1&refresh=5s&panelId=1',
-    },
-    {
-      id: 'memory-usage',
-      title: 'Memory Usage',
-      metric: 'DCGM_FI_DEV_FB_USED / DCGM_FI_DEV_FB_FREE',
-      description: 'Frame buffer memory utilization and allocation',
-      color: 'purple',
-      icon: 'database',
-      grafanaPanel: 'd/gpu-overview/memory-usage?orgId=1&refresh=5s&panelId=2',
-    },
-    {
-      id: 'temperature',
-      title: 'Temperature Monitoring',
+      id: 'gpu-temperature',
+      title: 'GPU Temperature',
       metric: 'DCGM_FI_DEV_GPU_TEMP',
-      description: 'GPU and memory temperature in Celsius',
+      description: 'GPU temperature monitoring dashboard',
       color: 'orange',
       icon: 'thermometer',
-      grafanaPanel: 'd/gpu-overview/temperature?orgId=1&refresh=5s&panelId=3',
+      grafanaUrl: 'https://snapshots.raintank.io/dashboard/snapshot/nXv5OdDTqAxE8OpPu6vdeIneJLnCRp39',
     },
     {
-      id: 'power-consumption',
-      title: 'Power Consumption',
-      metric: 'DCGM_FI_DEV_POWER_USAGE',
-      description: 'Real-time power draw in Watts',
-      color: 'yellow',
-      icon: 'zap',
-      grafanaPanel: 'd/gpu-overview/power?orgId=1&refresh=5s&panelId=4',
-    },
-    {
-      id: 'clock-speeds',
-      title: 'Clock Frequencies',
-      metric: 'DCGM_FI_DEV_SM_CLOCK',
-      description: 'SM and memory clock frequencies in MHz',
-      color: 'blue',
-      icon: 'trending-up',
-      grafanaPanel: 'd/gpu-overview/clocks?orgId=1&refresh=5s&panelId=5',
-    },
-    {
-      id: 'pcie-throughput',
-      title: 'PCIe Throughput',
-      metric: 'DCGM_FI_PROF_PCIE_TX_BYTES',
-      description: 'PCIe TX/RX bandwidth and replay counters',
-      color: 'green',
+      id: 'grafana-analytics',
+      title: 'Grafana Analytics',
+      metric: 'Real-time metrics visualization',
+      description: 'Real-time metrics visualization powered by Prometheus & Grafana',
+      color: 'cyan',
       icon: 'activity',
-      grafanaPanel: 'd/gpu-overview/pcie?orgId=1&refresh=5s&panelId=6',
+      grafanaUrl: 'https://snapshots.raintank.io/dashboard/snapshot/YoQFpLA9oXfaDJHY5DdV0eOOLwG9TKEJ',
     },
     {
-      id: 'sm-occupancy',
-      title: 'SM Occupancy',
-      metric: 'DCGM_FI_PROF_SM_OCCUPANCY',
-      description: 'Streaming multiprocessor occupancy ratio',
-      color: 'indigo',
-      icon: 'bar-chart',
-      grafanaPanel: 'd/gpu-overview/sm-occupancy?orgId=1&refresh=5s&panelId=7',
+      id: 'dashboard-snapshot',
+      title: 'Dashboard Snapshot',
+      metric: 'System metrics overview',
+      description: 'Comprehensive system and GPU metrics dashboard',
+      color: 'purple',
+      icon: 'database',
+      grafanaUrl: 'https://snapshots.raintank.io/dashboard/snapshot/9oZMjxRA1PhGq8Xy2tWTuZ5XD3BUAf9N',
     },
     {
-      id: 'error-tracking',
-      title: 'Error Tracking',
-      metric: 'DCGM_FI_DEV_XID_ERRORS',
-      description: 'XID errors and ECC remapped rows',
-      color: 'red',
-      icon: 'alert',
-      grafanaPanel: 'd/gpu-overview/errors?orgId=1&refresh=5s&panelId=8',
+      id: 'metrics-dashboard',
+      title: 'Metrics Dashboard',
+      metric: 'Advanced metrics visualization',
+      description: 'Advanced monitoring and metrics dashboard',
+      color: 'blue',
+      icon: 'activity',
+      grafanaUrl: 'https://snapshots.raintank.io/dashboard/snapshot/7Zyt5SKw59rDft9fk7b3HWWvp48bWoxG',
     },
   ];
 
@@ -147,6 +111,34 @@ export function GrafanaAnalytics({ filters }: GrafanaAnalyticsProps) {
       setLastSync(new Date());
       toast.success('Dashboards refreshed');
     }, 1000);
+  };
+
+  const handleExportDashboard = (panel: DashboardPanel) => {
+    const exportData = {
+      dashboard: panel.title,
+      metric: panel.metric,
+      url: panel.grafanaUrl,
+      exportedAt: new Date().toISOString(),
+      config: config
+    };
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${panel.id}-export-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${panel.title}`);
+  };
+
+  const handleShareDashboard = (panel: DashboardPanel) => {
+    navigator.clipboard.writeText(panel.grafanaUrl);
+    toast.success('Dashboard URL copied to clipboard');
+  };
+
+  const handleOpenExternal = (url: string) => {
+    window.open(url, '_blank');
+    toast.success('Opened in new tab');
   };
 
   const getColorClasses = (color: string) => {
@@ -204,21 +196,7 @@ export function GrafanaAnalytics({ filters }: GrafanaAnalyticsProps) {
   };
 
   const buildGrafanaUrl = (panel: DashboardPanel) => {
-    const baseUrl = config.grafanaUrl;
-    let url = `${baseUrl}/${panel.grafanaPanel}&theme=dark&kiosk=tv`;
-    
-    // Add filter parameters
-    if (filters.dataCenter !== 'all') {
-      url += `&var-datacenter=${filters.dataCenter}`;
-    }
-    if (filters.rack !== 'all') {
-      url += `&var-rack=${filters.rack}`;
-    }
-    if (filters.gpu !== 'all') {
-      url += `&var-gpu=${filters.gpu}`;
-    }
-    
-    return url;
+    return panel.grafanaUrl;
   };
 
   return (
@@ -443,7 +421,7 @@ export function GrafanaAnalytics({ filters }: GrafanaAnalyticsProps) {
         </div>
       ) : (
         // Grid View
-        <div className="grid grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6">
           {dashboardPanels.map((panel) => {
             const colors = getColorClasses(panel.color);
             return (
@@ -461,19 +439,51 @@ export function GrafanaAnalytics({ filters }: GrafanaAnalyticsProps) {
                       <p className="text-slate-500 text-xs font-mono">{panel.metric}</p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => setExpandedPanel(panel.id)}
-                    className="opacity-0 group-hover:opacity-100 flex items-center gap-2 px-3 py-1.5 bg-slate-800/50 text-slate-400 border border-slate-700/30 rounded-lg hover:bg-slate-700/50 transition-all text-sm"
-                  >
-                    <Maximize2 className="w-3 h-3" />
-                    Expand
-                  </button>
+                  <div className="opacity-0 group-hover:opacity-100 flex items-center gap-2">
+                    <button
+                      onClick={() => handleExportDashboard(panel)}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-800/50 text-slate-400 border border-slate-700/30 rounded-lg hover:bg-slate-700/50 transition-all text-sm"
+                      title="Export Dashboard"
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                      Export
+                    </button>
+                    <button
+                      onClick={() => handleShareDashboard(panel)}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-800/50 text-slate-400 border border-slate-700/30 rounded-lg hover:bg-slate-700/50 transition-all text-sm"
+                      title="Copy URL"
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                      </svg>
+                      Share
+                    </button>
+                    <button
+                      onClick={() => handleOpenExternal(panel.grafanaUrl)}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-slate-800/50 text-slate-400 border border-slate-700/30 rounded-lg hover:bg-slate-700/50 transition-all text-sm"
+                      title="Open in New Tab"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Open
+                    </button>
+                    <button
+                      onClick={() => setExpandedPanel(panel.id)}
+                      className="flex items-center gap-1 px-3 py-1.5 bg-cyan-600/20 text-cyan-400 border border-cyan-500/30 rounded-lg hover:bg-cyan-600/30 transition-all text-sm"
+                      title="Expand Dashboard"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                      Expand
+                    </button>
+                  </div>
                 </div>
                 
-                <div className="relative w-full h-[300px] bg-slate-950/50">
+                <div className="relative w-full bg-slate-950/50" style={{ minHeight: '100vh' }}>
                   <iframe
                     src={buildGrafanaUrl(panel)}
-                    className="w-full h-full border-0"
+                    className="w-full border-0"
+                    style={{ height: '150vh', minHeight: '1000px' }}
                     title={panel.title}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900/50 to-transparent pointer-events-none"></div>

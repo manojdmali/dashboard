@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Dashboard } from './components/Dashboard';
 import { DashboardV3 } from './components/DashboardV3';
+import { DashboardV4 } from './components/DashboardV4';
+import { DashboardV5 } from './components/DashboardV5';
 import { GrafanaIframe } from './components/GrafanaIframe';
 import { PerformanceMetrics } from './components/PerformanceMetrics';
 import { ProcessList } from './components/ProcessList';
 import { Settings } from './components/Settings';
 import { HistoricalData } from './components/HistoricalData';
 import { Alerts } from './components/Alerts';
+import { AlertConfiguration } from './components/AlertConfiguration';
+import { AlertLogs } from './components/AlertLogs';
 import { NotificationCenter } from './components/NotificationCenter';
 import { DataPipeline } from './components/DataPipeline';
 import { ErrorMonitoring } from './components/ErrorMonitoring';
@@ -14,12 +18,13 @@ import { Integrations } from './components/Integrations';
 import { SystemConsole } from './components/SystemConsole';
 import { GlobalFilters } from './components/GlobalFilters';
 import { GrafanaAnalytics } from './components/GrafanaAnalytics';
-import { Activity, TrendingUp, List, Settings as SettingsIcon, BarChart3, Bell, AlertTriangle, GitBranch, AlertOctagon, Blocks, Terminal, LineChart, Maximize2, Minimize2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { InfluxDBQueryTester } from './components/InfluxDBQueryTester';
+import { Activity, TrendingUp, List, Settings as SettingsIcon, BarChart3, Bell, AlertTriangle, GitBranch, AlertOctagon, Blocks, Terminal, LineChart, Database, Maximize2, Minimize2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Toaster } from 'sonner@2.0.3';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
-type Screen = 'dashboard' | 'dashboardv3' | 'performance' | 'processes' | 'historical' | 'grafana' | 'grafana-iframe' | 'pipeline' | 'errors' | 'integrations' | 'console' | 'alerts' | 'settings';
+type Screen = 'dashboard' | 'dashboardv3' | 'dashboardv4' | 'dashboardv5' | 'performance' | 'processes' | 'historical' | 'grafana' | 'grafana-iframe' | 'pipeline' | 'errors' | 'integrations' | 'console' | 'alerts' | 'alert-manager' | 'alert-logs' | 'settings' | 'influx-tester';
 
 interface FilterState {
   dataCenter: string;
@@ -75,16 +80,21 @@ export default function App() {
   const navigation = [
     { id: 'dashboard' as Screen, label: 'Dashboard', icon: Activity },
     { id: 'dashboardv3' as Screen, label: 'Dashboard V3', icon: LineChart },
+    { id: 'dashboardv4' as Screen, label: 'Dashboard V4 (InfluxDB)', icon: Database },
+    { id: 'dashboardv5' as Screen, label: 'Dashboard V5 (InfluxDB)', icon: Activity },
     { id: 'grafana-iframe' as Screen, label: 'External Grafana', icon: Activity },
     { id: 'performance' as Screen, label: 'Performance', icon: TrendingUp },
     { id: 'processes' as Screen, label: 'Processes', icon: List },
     { id: 'historical' as Screen, label: 'Historical Data', icon: BarChart3 },
     { id: 'grafana' as Screen, label: 'Grafana Analytics', icon: LineChart },
+    { id: 'influx-tester' as Screen, label: 'InfluxDB Query Tester', icon: Database },
     { id: 'pipeline' as Screen, label: 'Data Pipeline', icon: GitBranch },
     { id: 'errors' as Screen, label: 'Error Monitoring', icon: AlertOctagon },
     { id: 'integrations' as Screen, label: 'Integrations', icon: Blocks },
     { id: 'console' as Screen, label: 'System Console', icon: Terminal },
     { id: 'alerts' as Screen, label: 'Alerts', icon: AlertTriangle },
+    { id: 'alert-manager' as Screen, label: 'Alert Configuration', icon: Bell },
+    { id: 'alert-logs' as Screen, label: 'Alert Logs', icon: BarChart3 },
     { id: 'settings' as Screen, label: 'Settings', icon: SettingsIcon },
   ];
 
@@ -301,16 +311,21 @@ export default function App() {
           <div className={isFullscreen ? 'p-4' : 'p-8'}>
             {activeScreen === 'dashboard' && <Dashboard filters={filters} />}
             {activeScreen === 'dashboardv3' && <DashboardV3 filters={filters} />}
+            {activeScreen === 'dashboardv4' && <DashboardV4 filters={filters} />}
+            {activeScreen === 'dashboardv5' && <DashboardV5 filters={filters} />}
             {activeScreen === 'grafana-iframe' && <GrafanaIframe />}
             {activeScreen === 'performance' && <PerformanceMetrics filters={filters} />}
             {activeScreen === 'processes' && <ProcessList filters={filters} />}
             {activeScreen === 'historical' && <HistoricalData filters={filters} />}
             {activeScreen === 'grafana' && <GrafanaAnalytics filters={filters} />}
+            {activeScreen === 'influx-tester' && <InfluxDBQueryTester />}
             {activeScreen === 'pipeline' && <DataPipeline filters={filters} />}
             {activeScreen === 'errors' && <ErrorMonitoring filters={filters} />}
             {activeScreen === 'integrations' && <Integrations filters={filters} />}
             {activeScreen === 'console' && <SystemConsole filters={filters} />}
             {activeScreen === 'alerts' && <Alerts />}
+            {activeScreen === 'alert-manager' && <AlertConfiguration />}
+            {activeScreen === 'alert-logs' && <AlertLogs />}
             {activeScreen === 'settings' && <Settings />}
           </div>
         </div>

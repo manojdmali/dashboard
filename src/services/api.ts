@@ -63,17 +63,120 @@ export class GPUMonitoringAPI {
     this.influxConfig = influxConfig;
   }
 
-  async fetchTimeSeriesData(timeRange: string = '15m'): Promise<any[]> {
+  async fetchTimeSeriesData(timeRange: string = '15m', filters?: { gpu?: string; host?: string }): Promise<any[]> {
     switch (this.config.dataSource) {
       case 'prometheus':
         return this.fetchPrometheusData(timeRange);
       case 'timescaledb':
         return this.fetchTimescaleData(timeRange);
       case 'influxdb':
-        return this.fetchInfluxDBData(timeRange);
+        return this.fetchInfluxDBData(timeRange, filters);
       case 'mock':
       default:
         return this.getMockTimeSeriesData();
+    }
+  }
+
+  async fetchLatestMetric(field: string, host?: string, gpu?: string): Promise<number> {
+    if (!this.influxConfig) return 0;
+
+    const hostFilter = host ? `and r.host == "${host}"` : '';
+    const gpuFilter = gpu ? `and r.index == "${gpu}"` : '';
+    
+    const query = `
+from(bucket: "${this.influxConfig.bucket}")
+  |> range(start: -5m)
+  |> filter(fn: (r) => r._measurement == "nvidia_smi" ${hostFilter} ${gpuFilter} and r._field == "${field}")
+  |> last()`;
+
+    try {
+      const response = await fetch(`${this.influxConfig.url}/api/v2/query?org=${this.influxConfig.org}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Token ${this.influxConfig.token}`,
+          'Content-Type': 'application/vnd.flux',
+          'Accept': 'application/csv'
+        },
+        body: query
+      });
+      
+      if (!response.ok) return 0;
+      
+      const csv = await response.text();
+      const lines = csv.trim().split('\n').filter(l => l.trim() && !l.startsWith('#'));
+      if (lines.length < 2) return 0;
+      
+      const lastLine = lines[lines.length - 1];
+      const values = lastLine.split(',');
+      const valueIndex = values.findIndex((_, i) => lines[0].split(',')[i]?.trim() === '_value');
+      const value = parseFloat(values[valueIndex]);
+      
+      return isNaN(value) ? 0 : Number(value.toFixed(2));
+    } catch (error) {
+      console.error('Failed to fetch latest metric:', error);
+      return 0;
+    }
+  }
+
+  async fetchLatestValues(timeRange: string = '15m', filters?: { gpu?: string; host?: string }): Promise<any> {
+    if (this.config.dataSource !== 'influxdb' || !this.influxConfig) {
+      const data = await this.fetchTimeSeriesData(timeRange, filters);
+      return data[data.length - 1] || {};
+    }
+
+    const host = filters?.host || '';
+    const gpu = filters?.gpu || '';
+    const windowPeriod = this.getWindowPeriod(timeRange);
+    
+    const fields = [
+      'DCGM_FI_DEV_GPU_TEMP',
+      'DCGM_FI_DEV_GPU_UTIL',
+      'DCGM_FI_DEV_POWER_USAGE',
+      'DCGM_FI_DEV_FB_USED'
+    ];
+    
+    const queries = fields.map(field => {
+      let filterStr = `r._measurement=="prometheus" and r._field=="${field}"`;
+      if (host) filterStr += ` and r.host=="${host}"`;
+      if (gpu) filterStr += ` and r.UUID=="${gpu}"`;
+      
+      return `
+        ${field} = from(bucket: "${this.influxConfig.bucket}")
+          |> range(start: -${timeRange})
+          |> filter(fn:(r)=> ${filterStr})
+          |> aggregateWindow(every: ${windowPeriod}, fn: mean, createEmpty: false)
+          |> last()
+      `;
+    });
+    
+    const query = `
+      ${queries.join('\n')}
+      
+      join(
+        tables: {${fields.map(f => `${f}: ${f}`).join(', ')}},
+        on: ["_time"]
+      )
+    `;
+    
+    try {
+      const response = await fetch(`${this.influxConfig.url}/api/v2/query?org=${this.influxConfig.org}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Token ${this.influxConfig.token}`,
+          'Content-Type': 'application/vnd.flux',
+          'Accept': 'application/csv'
+        },
+        body: query
+      });
+      
+      if (!response.ok) throw new Error('InfluxDB query failed');
+      const csvData = await response.text();
+      const data = this.parseInfluxCSV(csvData);
+      return data[0] || {};
+    } catch (error) {
+      console.error('InfluxDB latest values error:', error);
+      const data = await this.fetchTimeSeriesData(timeRange, filters);
+      return data[data.length - 1] || {};
     }
   }
 
@@ -118,15 +221,71 @@ export class GPUMonitoringAPI {
     }
   }
 
-  private async fetchInfluxDBData(timeRange: string): Promise<any[]> {
+  private async fetchInfluxDBData(timeRange: string, filters?: { gpu?: string; host?: string }): Promise<any[]> {
     if (!this.influxConfig) return this.getMockTimeSeriesData();
     
-    const query = `from(bucket: "${this.influxConfig.bucket}")
-      |> range(start: -${timeRange})
-      |> filter(fn: (r) => r._measurement == "gpu_metrics")
-      |> pivot(rowKey:["_time"], columnKey: ["_field"], valueColumn: "_value")`;
+    const host = filters?.host || '';
+    const gpu = filters?.gpu || '';
+    const windowPeriod = this.getWindowPeriod(timeRange);
+    
+    // Test query without filters to see if ANY data exists
+    const testQuery = `
+from(bucket: "${this.influxConfig.bucket}")
+  |> range(start: -${timeRange})
+  |> filter(fn: (r) => r._measurement == "nvidia_smi")
+  |> limit(n: 10)`;
+    
+    console.log('🔍 Testing InfluxDB connection...');
+    
+    // Build filter conditions using nvidia_smi measurement
+    let filterConditions = [`r._measurement == "nvidia_smi"`];
+    if (host) filterConditions.push(`r.host == "${host}"`);
+    if (gpu) filterConditions.push(`r.index == "${gpu}"`);
+    
+    const filterStr = filterConditions.join(' and ');
+    const filterStrNoFilters = `r._measurement == "nvidia_smi"`;
+    
+    // Simple query without join using nvidia_smi fields
+    const query = `
+from(bucket: "${this.influxConfig.bucket}")
+  |> range(start: -${timeRange})
+  |> filter(fn: (r) => ${filterStr} and (
+      r._field == "temperature_gpu" or
+      r._field == "utilization_gpu" or
+      r._field == "power_draw" or
+      r._field == "memory_used" or
+      r._field == "memory_free"
+  ))
+  |> aggregateWindow(every: ${windowPeriod}, fn: mean, createEmpty: false)
+  |> pivot(rowKey:["_time"], columnKey: ["_field"], valueColumn: "_value")
+  |> yield(name: "mean")`;
+    
+    console.log('InfluxDB Full Query:', query);
     
     try {
+      // First run test query
+      const testResponse = await fetch(`${this.influxConfig.url}/api/v2/query?org=${this.influxConfig.org}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Token ${this.influxConfig.token}`,
+          'Content-Type': 'application/vnd.flux',
+          'Accept': 'application/csv'
+        },
+        body: testQuery
+      });
+      
+      if (testResponse.ok) {
+        const testData = await testResponse.text();
+        const testLines = testData.split('\n').filter(l => l.trim() && !l.startsWith('#'));
+        console.log(`✅ InfluxDB has ${testLines.length - 1} records in last ${timeRange}`);
+        if (testLines.length > 1) {
+          console.log('📊 Sample data:', testData.substring(0, 500));
+        }
+      } else {
+        console.error('❌ InfluxDB test query failed:', testResponse.status);
+      }
+      
+      // Now run actual query
       const response = await fetch(`${this.influxConfig.url}/api/v2/query?org=${this.influxConfig.org}`, {
         method: 'POST',
         headers: {
@@ -137,39 +296,223 @@ export class GPUMonitoringAPI {
         body: query
       });
       
-      if (!response.ok) throw new Error('InfluxDB query failed');
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('❌ InfluxDB query failed:', response.status, errorText);
+        
+        // Try query without filters
+        console.log('🔄 Retrying without host/GPU filters...');
+        const queryNoFilters = `
+from(bucket: "${this.influxConfig.bucket}")
+  |> range(start: -${timeRange})
+  |> filter(fn: (r) => ${filterStrNoFilters} and (
+      r._field == "temperature_gpu" or
+      r._field == "utilization_gpu" or
+      r._field == "power_draw" or
+      r._field == "memory_used"
+  ))
+  |> aggregateWindow(every: ${windowPeriod}, fn: mean, createEmpty: false)
+  |> pivot(rowKey:["_time"], columnKey: ["_field"], valueColumn: "_value")
+  |> limit(n: 50)
+  |> yield(name: "mean")`;
+        
+        const retryResponse = await fetch(`${this.influxConfig.url}/api/v2/query?org=${this.influxConfig.org}`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Token ${this.influxConfig.token}`,
+            'Content-Type': 'application/vnd.flux',
+            'Accept': 'application/csv'
+          },
+          body: queryNoFilters
+        });
+        
+        if (retryResponse.ok) {
+          const csvData = await retryResponse.text();
+          console.log('✅ Query without filters succeeded');
+          return this.parseInfluxCSV(csvData);
+        }
+        
+        throw new Error(`InfluxDB query failed: ${response.status}`);
+      }
+      
       const csvData = await response.text();
-      return this.parseInfluxCSV(csvData);
+      const result = this.parseInfluxCSV(csvData);
+      if (result.length > 0) {
+        console.log(`✅ Successfully fetched ${result.length} data points from InfluxDB`);
+      }
+      return result;
     } catch (error) {
-      return this.getMockTimeSeriesData();
+      console.error('InfluxDB error:', error);
+      return [];
     }
   }
 
+  private getWindowPeriod(timeRange: string): string {
+    const seconds = this.parseTimeRange(timeRange);
+    if (seconds <= 300) return '10s';      // 5m
+    if (seconds <= 900) return '30s';      // 15m
+    if (seconds <= 3600) return '1m';      // 1h
+    if (seconds <= 21600) return '5m';     // 6h
+    return '15m';                           // 24h
+  }
+
   private parseInfluxCSV(csvData: string): any[] {
-    const lines = csvData.split('\n').filter(line => line.trim());
-    if (lines.length < 2) return this.getMockTimeSeriesData();
+    console.log('InfluxDB CSV Response (full):', csvData);
     
-    const headers = lines[0].split(',');
-    const data = [];
+    const lines = csvData.split('\n').filter(line => line.trim() && !line.startsWith('#'));
+    console.log('CSV lines count:', lines.length);
+    if (lines.length < 2) {
+      console.warn('No data in InfluxDB response');
+      console.warn('Raw CSV:', csvData);
+      return [];
+    }
+    
+    const headers = lines[0].split(',').map(h => h.trim());
+    console.log('CSV Headers:', headers);
+    
+    const data: any[] = [];
     
     for (let i = 1; i < lines.length; i++) {
       const values = lines[i].split(',');
       const row: any = {};
       
       headers.forEach((header, index) => {
+        const value = values[index]?.trim();
+        
         if (header === '_time') {
-          const timestamp = new Date(values[index]).getTime();
+          const timestamp = new Date(value).getTime();
           row.timestamp = timestamp / 1000;
           row.time = new Date(timestamp).toLocaleTimeString();
-        } else if (header.startsWith('DCGM_')) {
-          row[header] = Number(parseFloat(values[index]).toFixed(2)) || 0;
+        } else if (header === '_value' || header.startsWith('DCGM_') || header.includes('_value') || header.includes('_gpu') || header.includes('memory_') || header.includes('power_')) {
+          const numValue = parseFloat(value);
+          if (!isNaN(numValue)) {
+            row[header] = Number(numValue.toFixed(2));
+          }
+        } else if (header === '_field') {
+          row._field = value;
         }
       });
       
       if (row.timestamp) data.push(row);
     }
     
-    return data.length > 0 ? data : this.getMockTimeSeriesData();
+    // Transform data if needed - handle pivot format
+    const transformedData = this.transformInfluxData(data);
+    console.log('Parsed InfluxDB data points:', transformedData.length);
+    console.log('Sample data:', transformedData.slice(0, 2));
+    
+    return transformedData;
+  }
+
+  private transformInfluxData(data: any[]): any[] {
+    // Group by timestamp and pivot fields
+    const grouped = new Map<number, any>();
+    
+    data.forEach(row => {
+      const ts = row.timestamp;
+      if (!grouped.has(ts)) {
+        grouped.set(ts, {
+          timestamp: ts,
+          time: row.time
+        });
+      }
+      
+      const entry = grouped.get(ts)!;
+      
+      // Handle different CSV formats
+      if (row._field && row._value !== undefined) {
+        entry[row._field] = row._value;
+      } else {
+        Object.keys(row).forEach(key => {
+          if (key.startsWith('DCGM_') || key.includes('_gpu') || key.includes('memory_') || key.includes('power_') || key.includes('temperature_') || key.includes('utilization_')) {
+            entry[key] = row[key];
+          }
+        });
+      }
+    });
+    
+    return Array.from(grouped.values()).sort((a, b) => a.timestamp - b.timestamp);
+  }
+
+  private async fetchGPUDevicesFromInflux(): Promise<GPUMetrics[]> {
+    if (!this.influxConfig) return [];
+
+    const query = `
+import "influxdata/influxdb/schema"
+
+from(bucket: "${this.influxConfig.bucket}")
+  |> range(start: -5m)
+  |> filter(fn: (r) => r._measurement == "nvidia_smi")
+  |> filter(fn: (r) => r._field == "utilization_gpu" or r._field == "temperature_gpu" or r._field == "power_draw" or r._field == "memory_used" or r._field == "memory_total")
+  |> last()
+  |> pivot(rowKey:["host", "index"], columnKey: ["_field"], valueColumn: "_value")`;
+
+    try {
+      const response = await fetch(`${this.influxConfig.url}/api/v2/query?org=${this.influxConfig.org}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Token ${this.influxConfig.token}`,
+          'Content-Type': 'application/vnd.flux',
+          'Accept': 'application/csv'
+        },
+        body: query
+      });
+
+      if (!response.ok) {
+        console.error('Failed to fetch GPU devices from InfluxDB');
+        return [];
+      }
+
+      const csv = await response.text();
+      const lines = csv.trim().split('\n').filter(l => l.trim() && !l.startsWith('#'));
+      
+      if (lines.length < 2) return [];
+
+      const headers = lines[0].split(',').map(h => h.trim());
+      const gpus: GPUMetrics[] = [];
+
+      for (let i = 1; i < lines.length; i++) {
+        const values = lines[i].split(',');
+        const row: any = {};
+        
+        headers.forEach((header, index) => {
+          row[header] = values[index]?.trim();
+        });
+
+        const host = row.host || 'unknown';
+        const index = row.index || '0';
+        const util = parseFloat(row.utilization_gpu) || 0;
+        const temp = parseFloat(row.temperature_gpu) || 0;
+        const power = parseFloat(row.power_draw) || 0;
+        const memUsed = parseFloat(row.memory_used) || 0;
+        const memTotal = parseFloat(row.memory_total) || 80000;
+
+        gpus.push({
+          id: `gpu-${host}-${index}`,
+          uuid: `GPU-${host}-${index}`,
+          name: `GPU ${index}`,
+          hostname: host,
+          instance: `${host}:${index}`,
+          status: temp > 80 ? 'warning' : util > 90 ? 'warning' : 'healthy',
+          metrics: {
+            utilization: util,
+            temperature: temp,
+            memoryUsed: memUsed,
+            memoryTotal: memTotal,
+            power: power,
+            powerLimit: 700,
+            smClock: 0,
+            memClock: 0,
+            fanSpeed: 0
+          }
+        });
+      }
+
+      return gpus;
+    } catch (error) {
+      console.error('Error fetching GPU devices from InfluxDB:', error);
+      return [];
+    }
   }
 
   private parseTimeRange(timeRange: string): number {
@@ -232,6 +575,10 @@ export class GPUMonitoringAPI {
   }
 
   async fetchGPUDevices(): Promise<GPUMetrics[]> {
+    if (this.config.dataSource === 'influxdb' && this.influxConfig) {
+      return this.fetchGPUDevicesFromInflux();
+    }
+    
     if (!this.config.baseUrl) {
       return this.getMockGPUData();
     }
@@ -248,6 +595,10 @@ export class GPUMonitoringAPI {
   }
 
   async fetchServers(): Promise<ServerMetrics[]> {
+    if (this.config.dataSource === 'influxdb') {
+      return [];
+    }
+    
     if (!this.config.baseUrl) {
       return this.getMockServerData();
     }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, Settings, Plus, Maximize2, Minimize2, RefreshCw, Clock, Filter, Edit3, Copy, Trash2, Download, Share2, Eye, EyeOff, MoreVertical, ChevronDown, ChevronUp, BarChart3, PieChart, TrendingUp, Gauge, Table, Zap } from 'lucide-react';
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, PieChart as RechartsPieChart, Pie, Cell, RadialBarChart, RadialBar, ScatterChart, Scatter, ComposedChart } from 'recharts';
+import { GPUMonitoringAPI, defaultAPIConfig, defaultInfluxDBConfig } from '../services/api';
 
 interface Panel {
   id: string;
@@ -55,8 +56,33 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
   const [isExpanded, setIsExpanded] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
 
+  const formatTimestamp = (timestamp: any) => {
+    if (!timestamp) return '';
+    const date = typeof timestamp === 'string' ? new Date(timestamp) : new Date(timestamp * 1000);
+    return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  };
+
+  const formatTooltipDate = (timestamp: any) => {
+    if (!timestamp) return '';
+    const date = typeof timestamp === 'string' ? new Date(timestamp) : new Date(timestamp * 1000);
+    return date.toLocaleString('en-US', { 
+      month: 'short', 
+      day: 'numeric', 
+      hour: '2-digit', 
+      minute: '2-digit', 
+      second: '2-digit' 
+    });
+  };
+
   const renderVisualization = () => {
-    const chartData = data.slice(-100);
+    const chartData = data.slice(-200).map(d => ({
+      ...d,
+      timestamp: d.timestamp || d.time,
+      utilization_gpu: Number(d.utilization_gpu) || 0,
+      temperature_gpu: Number(d.temperature_gpu) || 0,
+      power_draw: Number(d.power_draw) || 0,
+      memory_used: Number(d.memory_used) || 0
+    }));
     
     switch (panel.type) {
       case 'timeseries':
@@ -66,26 +92,30 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
               <AreaChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
                 <XAxis 
-                  dataKey="time" 
+                  dataKey="timestamp" 
                   stroke="#8c8c8c" 
-                  fontSize={11}
-                  tickFormatter={(value) => new Date(value * 1000).toLocaleTimeString().slice(0, 5)}
+                  fontSize={12}
+                  tickFormatter={formatTimestamp}
+                  angle={-15}
+                  textAnchor="end"
+                  height={60}
                 />
-                <YAxis stroke="#8c8c8c" fontSize={11} />
+                <YAxis stroke="#8c8c8c" fontSize={12} width={60} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#1f1f1f', 
                     border: '1px solid #404040', 
-                    borderRadius: '4px',
-                    fontSize: '12px'
+                    borderRadius: '6px',
+                    fontSize: '13px',
+                    padding: '10px'
                   }}
-                  labelFormatter={(value) => new Date(value * 1000).toLocaleString()}
+                  labelFormatter={formatTooltipDate}
                   formatter={(value: any, name: string) => [
                     `${Number(value).toFixed(panel.fieldConfig.defaults.decimals || 2)} ${panel.fieldConfig.defaults.unit}`,
-                    name.replace('DCGM_FI_DEV_', '').replace('_', ' ')
+                    name.replace('utilization_gpu', 'GPU Utilization').replace('temperature_gpu', 'Temperature').replace('power_draw', 'Power').replace('memory_used', 'Memory')
                   ]}
                 />
-                <Legend />
+                <Legend wrapperStyle={{ fontSize: '13px' }} />
                 {panel.targets.map((target, index) => (
                   <Area
                     key={target}
@@ -95,7 +125,7 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
                     fill={getTargetColor(target, index)}
                     fillOpacity={panel.options.fillOpacity || 0.3}
                     strokeWidth={panel.options.lineWidth || 2}
-                    name={target.replace('DCGM_FI_DEV_', '').replace('_', ' ')}
+                    name={target.replace('utilization_gpu', 'GPU Utilization').replace('temperature_gpu', 'Temperature').replace('power_draw', 'Power').replace('memory_used', 'Memory')}
                   />
                 ))}
               </AreaChart>
@@ -106,16 +136,37 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
-                <XAxis dataKey="time" stroke="#8c8c8c" fontSize={11} />
-                <YAxis stroke="#8c8c8c" fontSize={11} />
-                <Tooltip contentStyle={{ backgroundColor: '#1f1f1f', border: '1px solid #404040' }} />
-                <Legend />
+                <XAxis 
+                  dataKey="timestamp" 
+                  stroke="#8c8c8c" 
+                  fontSize={12}
+                  tickFormatter={formatTimestamp}
+                  angle={-15}
+                  textAnchor="end"
+                  height={60}
+                />
+                <YAxis stroke="#8c8c8c" fontSize={12} width={60} />
+                <Tooltip 
+                  contentStyle={{ 
+                    backgroundColor: '#1f1f1f', 
+                    border: '1px solid #404040', 
+                    borderRadius: '6px',
+                    fontSize: '13px',
+                    padding: '10px'
+                  }}
+                  labelFormatter={formatTooltipDate}
+                  formatter={(value: any, name: string) => [
+                    `${Number(value).toFixed(panel.fieldConfig.defaults.decimals || 2)} ${panel.fieldConfig.defaults.unit}`,
+                    name.replace('utilization_gpu', 'GPU Utilization').replace('temperature_gpu', 'Temperature').replace('power_draw', 'Power').replace('memory_used', 'Memory')
+                  ]}
+                />
+                <Legend wrapperStyle={{ fontSize: '13px' }} />
                 {panel.targets.map((target, index) => (
                   <Bar
                     key={target}
                     dataKey={target}
                     fill={getTargetColor(target, index)}
-                    name={target.replace('DCGM_FI_DEV_', '').replace('_', ' ')}
+                    name={target.replace('utilization_gpu', 'GPU Utilization').replace('temperature_gpu', 'Temperature').replace('power_draw', 'Power').replace('memory_used', 'Memory')}
                   />
                 ))}
               </BarChart>
@@ -127,26 +178,30 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
               <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#2a2a2a" />
                 <XAxis 
-                  dataKey="time" 
+                  dataKey="timestamp" 
                   stroke="#8c8c8c" 
-                  fontSize={11}
-                  tickFormatter={(value) => new Date(value * 1000).toLocaleTimeString().slice(0, 5)}
+                  fontSize={12}
+                  tickFormatter={formatTimestamp}
+                  angle={-15}
+                  textAnchor="end"
+                  height={60}
                 />
-                <YAxis stroke="#8c8c8c" fontSize={11} />
+                <YAxis stroke="#8c8c8c" fontSize={12} width={60} />
                 <Tooltip 
                   contentStyle={{ 
                     backgroundColor: '#1f1f1f', 
                     border: '1px solid #404040', 
-                    borderRadius: '4px',
-                    fontSize: '12px'
+                    borderRadius: '6px',
+                    fontSize: '13px',
+                    padding: '10px'
                   }}
-                  labelFormatter={(value) => new Date(value * 1000).toLocaleString()}
+                  labelFormatter={formatTooltipDate}
                   formatter={(value: any, name: string) => [
                     `${Number(value).toFixed(panel.fieldConfig.defaults.decimals || 2)} ${panel.fieldConfig.defaults.unit}`,
-                    name.replace('DCGM_FI_DEV_', '').replace('_', ' ')
+                    name.replace('utilization_gpu', 'GPU Utilization').replace('temperature_gpu', 'Temperature').replace('power_draw', 'Power').replace('memory_used', 'Memory')
                   ]}
                 />
-                <Legend />
+                <Legend wrapperStyle={{ fontSize: '13px' }} />
                 {panel.targets.map((target, index) => (
                   <Line
                     key={target}
@@ -154,15 +209,15 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
                     dataKey={target}
                     stroke={getTargetColor(target, index)}
                     strokeWidth={panel.options.lineWidth || 2}
-                    dot={panel.options.pointSize > 0}
-                    dotSize={panel.options.pointSize || 0}
-                    name={target.replace('DCGM_FI_DEV_', '').replace('_', ' ')}
+                    dot={false}
+                    name={target.replace('utilization_gpu', 'GPU Utilization').replace('temperature_gpu', 'Temperature').replace('power_draw', 'Power').replace('memory_used', 'Memory')}
                   />
                 ))}
               </LineChart>
             </ResponsiveContainer>
           );
         }
+        break;
       
       case 'stat':
         const latestValue = data[data.length - 1]?.[panel.targets[0]] || 0;
@@ -273,21 +328,21 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
             device: 'GPU-0',
             instance: '10.0.1.101:9400',
             status: 'Healthy',
-            gpuUtil: latestData.DCGM_FI_DEV_GPU_UTIL || 0,
-            memory: `${((latestData.DCGM_FI_DEV_FB_USED || 0) / 1024).toFixed(1)}GB / 40GB`,
-            temp: latestData.DCGM_FI_DEV_GPU_TEMP || 0,
-            power: latestData.DCGM_FI_DEV_POWER_USAGE || 0,
-            performance: latestData.DCGM_FI_DEV_GPU_UTIL > 80 ? 'High' : latestData.DCGM_FI_DEV_GPU_UTIL > 50 ? 'Medium' : 'Low'
+            gpuUtil: latestData.utilization_gpu || 0,
+            memory: `${((latestData.memory_used || 0) / 1024).toFixed(1)}GB / 80GB`,
+            temp: latestData.temperature_gpu || 0,
+            power: latestData.power_draw || 0,
+            performance: latestData.utilization_gpu > 80 ? 'High' : latestData.utilization_gpu > 50 ? 'Medium' : 'Low'
           },
           {
             device: 'GPU-1',
             instance: '10.0.1.102:9400',
             status: 'Healthy',
-            gpuUtil: (latestData.DCGM_FI_DEV_GPU_UTIL || 0) * 0.85,
-            memory: `${(((latestData.DCGM_FI_DEV_FB_USED || 0) * 0.9) / 1024).toFixed(1)}GB / 40GB`,
-            temp: (latestData.DCGM_FI_DEV_GPU_TEMP || 0) - 3,
-            power: (latestData.DCGM_FI_DEV_POWER_USAGE || 0) * 0.92,
-            performance: (latestData.DCGM_FI_DEV_GPU_UTIL || 0) * 0.85 > 80 ? 'High' : (latestData.DCGM_FI_DEV_GPU_UTIL || 0) * 0.85 > 50 ? 'Medium' : 'Low'
+            gpuUtil: (latestData.utilization_gpu || 0) * 0.85,
+            memory: `${(((latestData.memory_used || 0) * 0.9) / 1024).toFixed(1)}GB / 80GB`,
+            temp: (latestData.temperature_gpu || 0) - 3,
+            power: (latestData.power_draw || 0) * 0.92,
+            performance: (latestData.utilization_gpu || 0) * 0.85 > 80 ? 'High' : (latestData.utilization_gpu || 0) * 0.85 > 50 ? 'Medium' : 'Low'
           }
         ];
         
@@ -468,9 +523,9 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
         {/* Panel Content */}
         <div 
           className={isExpanded ? 'bg-black' : 'bg-gray-900'}
-          style={{ height: isExpanded ? 'calc(100vh - 10rem)' : '280px' }}
+          style={{ height: isExpanded ? 'calc(100vh - 10rem)' : '100%' }}
         >
-          <div className="h-full p-3">
+          <div className="h-full p-4">
             {renderVisualization()}
           </div>
         </div>
@@ -481,6 +536,8 @@ const GrafanaPanel = ({ panel, data, onEdit, onDuplicate, onDelete, filters, set
 
 export function DashboardV3() {
   const [timeSeriesData, setTimeSeriesData] = useState<any[]>([]);
+  const [gpuDevices, setGpuDevices] = useState<any[]>([]);
+  const [latestMetrics, setLatestMetrics] = useState({ util: 0, temp: 0, memory: 0, power: 0 });
   const [timeRange, setTimeRange] = useState('15m');
   const [refreshInterval, setRefreshInterval] = useState(5);
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -498,8 +555,8 @@ export function DashboardV3() {
       id: 'gpu-utilization',
       title: 'GPU Utilization (%)',
       type: 'timeseries',
-      targets: ['DCGM_FI_DEV_GPU_UTIL'],
-      gridPos: { x: 0, y: 0, w: 8, h: 8 },
+      targets: ['utilization_gpu'],
+      gridPos: { x: 0, y: 0, w: 12, h: 10 },
       options: {
         legend: { displayMode: 'visible', placement: 'bottom', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -534,8 +591,8 @@ export function DashboardV3() {
       id: 'temperature',
       title: 'GPU Temperature (°C)',
       type: 'timeseries',
-      targets: ['DCGM_FI_DEV_GPU_TEMP'],
-      gridPos: { x: 8, y: 0, w: 8, h: 8 },
+      targets: ['temperature_gpu'],
+      gridPos: { x: 12, y: 0, w: 12, h: 10 },
       options: {
         legend: { displayMode: 'visible', placement: 'bottom', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -570,8 +627,8 @@ export function DashboardV3() {
       id: 'power-usage',
       title: 'Power Consumption (W)',
       type: 'timeseries',
-      targets: ['DCGM_FI_DEV_POWER_USAGE'],
-      gridPos: { x: 16, y: 0, w: 8, h: 8 },
+      targets: ['power_draw'],
+      gridPos: { x: 0, y: 10, w: 12, h: 10 },
       options: {
         legend: { displayMode: 'visible', placement: 'bottom', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -606,8 +663,8 @@ export function DashboardV3() {
       id: 'memory-gauge',
       title: 'Memory Usage',
       type: 'gauge',
-      targets: ['DCGM_FI_DEV_FB_USED'],
-      gridPos: { x: 0, y: 8, w: 6, h: 6 },
+      targets: ['memory_used'],
+      gridPos: { x: 12, y: 10, w: 6, h: 10 },
       options: {
         legend: { displayMode: 'hidden', placement: 'bottom', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -644,8 +701,8 @@ export function DashboardV3() {
       id: 'utilization-stat',
       title: 'Current GPU Utilization',
       type: 'stat',
-      targets: ['DCGM_FI_DEV_GPU_UTIL'],
-      gridPos: { x: 6, y: 8, w: 6, h: 6 },
+      targets: ['utilization_gpu'],
+      gridPos: { x: 18, y: 10, w: 6, h: 10 },
       options: {
         legend: { displayMode: 'hidden', placement: 'bottom', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -680,8 +737,8 @@ export function DashboardV3() {
       id: 'metrics-pie',
       title: 'Metrics Distribution',
       type: 'piechart',
-      targets: ['DCGM_FI_DEV_GPU_UTIL', 'DCGM_FI_DEV_GPU_TEMP', 'DCGM_FI_DEV_POWER_USAGE'],
-      gridPos: { x: 12, y: 8, w: 6, h: 6 },
+      targets: ['utilization_gpu', 'temperature_gpu', 'power_draw'],
+      gridPos: { x: 0, y: 20, w: 8, h: 8 },
       options: {
         legend: { displayMode: 'visible', placement: 'right', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -710,8 +767,8 @@ export function DashboardV3() {
       id: 'heatmap-panel',
       title: 'Performance Heatmap',
       type: 'heatmap',
-      targets: ['DCGM_FI_DEV_GPU_UTIL', 'DCGM_FI_DEV_GPU_TEMP'],
-      gridPos: { x: 18, y: 8, w: 6, h: 6 },
+      targets: ['utilization_gpu', 'temperature_gpu'],
+      gridPos: { x: 8, y: 20, w: 8, h: 8 },
       options: {
         legend: { displayMode: 'hidden', placement: 'bottom', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -740,8 +797,8 @@ export function DashboardV3() {
       id: 'gpu-devices-table',
       title: 'GPU Devices Overview',
       type: 'table',
-      targets: ['DCGM_FI_DEV_GPU_UTIL', 'DCGM_FI_DEV_GPU_TEMP', 'DCGM_FI_DEV_POWER_USAGE', 'DCGM_FI_DEV_FB_USED'],
-      gridPos: { x: 0, y: 14, w: 24, h: 8 },
+      targets: ['utilization_gpu', 'temperature_gpu', 'power_draw', 'memory_used'],
+      gridPos: { x: 16, y: 20, w: 8, h: 8 },
       options: {
         legend: { displayMode: 'hidden', placement: 'bottom', values: [] },
         tooltip: { mode: 'single', sort: 'none' },
@@ -785,62 +842,58 @@ export function DashboardV3() {
     setPanels(panels.filter(p => p.id !== panelId));
   };
 
-  // Mock data generation with filter simulation
+  // Fetch data from InfluxDB
   useEffect(() => {
-    const generateData = () => {
-      const data = [];
-      const now = Date.now();
-      let baseUtil = 75;
-      let baseTemp = 70;
-      let basePower = 350;
-      
-      // Apply filter multipliers
-      const filterMultiplier = {
-        datacenter: filters.datacenter === 'dc1' ? 1.2 : filters.datacenter === 'dc2' ? 0.8 : 1.0,
-        rack: filters.rack === 'rack1' ? 1.1 : filters.rack === 'rack2' ? 0.9 : 1.0,
-        gpu: filters.gpu === 'gpu0' ? 1.0 : filters.gpu === 'gpu1' ? 1.3 : filters.gpu === 'gpu2' ? 0.7 : 1.0,
-        vm: filters.vm === 'vm1' ? 1.0 : filters.vm === 'vm2' ? 1.2 : filters.vm === 'vm3' ? 0.8 : 1.0
-      };
-      
-      const totalMultiplier = Object.values(filterMultiplier).reduce((a, b) => a * b, 1);
-      
-      for (let i = 100; i >= 0; i--) {
-        const timestamp = now - i * 30000;
+    const api = new GPUMonitoringAPI(defaultAPIConfig, defaultInfluxDBConfig);
+    
+    const fetchData = async () => {
+      try {
+        const [data, gpus, util, temp, memory, power] = await Promise.all([
+          api.fetchTimeSeriesData(timeRange),
+          api.fetchGPUDevices(),
+          api.fetchLatestMetric('utilization_gpu'),
+          api.fetchLatestMetric('temperature_gpu'),
+          api.fetchLatestMetric('memory_used'),
+          api.fetchLatestMetric('power_draw')
+        ]);
         
-        baseUtil += (Math.random() - 0.5) * 10;
-        baseUtil = Math.max(20, Math.min(95, baseUtil * totalMultiplier));
+        setGpuDevices(gpus);
+        setLatestMetrics({ util, temp, memory, power });
         
-        baseTemp += (Math.random() - 0.5) * 3;
-        baseTemp = Math.max(60, Math.min(85, baseTemp + (totalMultiplier - 1) * 10));
-        
-        basePower += (Math.random() - 0.5) * 30;
-        basePower = Math.max(200, Math.min(450, basePower * totalMultiplier));
-        
-        const memUsed = (baseUtil / 100) * 35000 + Math.random() * 5000;
-        const smClock = 1410 + Math.random() * 200;
-        const memClock = 1215 + Math.random() * 100;
-        
-        data.push({
-          timestamp: timestamp / 1000,
-          time: timestamp / 1000,
-          DCGM_FI_DEV_GPU_UTIL: Number(baseUtil.toFixed(2)),
-          DCGM_FI_DEV_FB_USED: Number(memUsed.toFixed(2)),
-          DCGM_FI_DEV_GPU_TEMP: Number(baseTemp.toFixed(2)),
-          DCGM_FI_DEV_POWER_USAGE: Number(basePower.toFixed(2)),
-          DCGM_FI_DEV_SM_CLOCK: Number(smClock.toFixed(2)),
-          DCGM_FI_DEV_MEM_CLOCK: Number(memClock.toFixed(2)),
-        });
+        // Apply filter multipliers if filters are active
+        if (filters.datacenter !== 'all' || filters.rack !== 'all' || filters.gpu !== 'all' || filters.vm !== 'all') {
+          const filterMultiplier = {
+            datacenter: filters.datacenter === 'dc1' ? 1.2 : filters.datacenter === 'dc2' ? 0.8 : 1.0,
+            rack: filters.rack === 'rack1' ? 1.1 : filters.rack === 'rack2' ? 0.9 : 1.0,
+            gpu: filters.gpu === 'gpu0' ? 1.0 : filters.gpu === 'gpu1' ? 1.3 : filters.gpu === 'gpu2' ? 0.7 : 1.0,
+            vm: filters.vm === 'vm1' ? 1.0 : filters.vm === 'vm2' ? 1.2 : filters.vm === 'vm3' ? 0.8 : 1.0
+          };
+          
+          const totalMultiplier = Object.values(filterMultiplier).reduce((a, b) => a * b, 1);
+          
+          const filteredData = data.map(point => ({
+            ...point,
+            utilization_gpu: point.utilization_gpu * totalMultiplier,
+            temperature_gpu: point.temperature_gpu + (totalMultiplier - 1) * 10,
+            power_draw: point.power_draw * totalMultiplier,
+            memory_used: point.memory_used * totalMultiplier
+          }));
+          
+          setTimeSeriesData(filteredData);
+        } else {
+          setTimeSeriesData(data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch data:', error);
       }
-      
-      setTimeSeriesData(data);
     };
 
-    generateData();
+    fetchData();
     if (autoRefresh) {
-      const interval = setInterval(generateData, refreshInterval * 1000);
+      const interval = setInterval(fetchData, refreshInterval * 1000);
       return () => clearInterval(interval);
     }
-  }, [autoRefresh, refreshInterval, filters]);
+  }, [autoRefresh, refreshInterval, filters, timeRange]);
 
   return (
     <>
@@ -1005,6 +1058,47 @@ export function DashboardV3() {
               <button className="p-2 hover:bg-gray-700 rounded-lg transition-colors">
                 <Settings className="w-4 h-4" />
               </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Summary Cards */}
+        <div className="p-4 bg-gray-950">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <div className="bg-gradient-to-br from-cyan-500/10 to-blue-600/10 border border-cyan-500/20 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-slate-400 text-sm">GPU Utilization</div>
+                <Activity className="w-5 h-5 text-cyan-400" />
+              </div>
+              <div className="text-3xl text-cyan-400 mb-1">{latestMetrics.util.toFixed(1)}%</div>
+              <div className="text-xs text-slate-500">Latest from InfluxDB</div>
+            </div>
+            
+            <div className="bg-gradient-to-br from-orange-500/10 to-red-600/10 border border-orange-500/20 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-slate-400 text-sm">Temperature</div>
+                <Zap className="w-5 h-5 text-orange-400" />
+              </div>
+              <div className="text-3xl text-orange-400 mb-1">{latestMetrics.temp.toFixed(1)}°C</div>
+              <div className="text-xs text-slate-500">Latest from InfluxDB</div>
+            </div>
+            
+            <div className="bg-gradient-to-br from-purple-500/10 to-pink-600/10 border border-purple-500/20 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-slate-400 text-sm">Memory Usage</div>
+                <BarChart3 className="w-5 h-5 text-purple-400" />
+              </div>
+              <div className="text-3xl text-purple-400 mb-1">{latestMetrics.memory.toFixed(0)} MB</div>
+              <div className="text-xs text-slate-500">Latest from InfluxDB</div>
+            </div>
+            
+            <div className="bg-gradient-to-br from-green-500/10 to-emerald-600/10 border border-green-500/20 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-slate-400 text-sm">GPU Devices</div>
+                <Gauge className="w-5 h-5 text-green-400" />
+              </div>
+              <div className="text-3xl text-green-400 mb-1">{gpuDevices.length}</div>
+              <div className="text-xs text-slate-500">Active GPUs</div>
             </div>
           </div>
         </div>
