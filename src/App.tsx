@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTheme } from './context/ThemeContext';
 import { Dashboard } from './components/Dashboard';
 import { DashboardV3 } from './components/DashboardV3';
 import { DashboardV4 } from './components/DashboardV4';
@@ -17,14 +18,16 @@ import { ErrorMonitoring } from './components/ErrorMonitoring';
 import { Integrations } from './components/Integrations';
 import { SystemConsole } from './components/SystemConsole';
 import { GlobalFilters } from './components/GlobalFilters';
+import { D3GPUMonitor } from './components/D3GPUMonitor';
+import { JarvisGPUMonitor } from './components/JarvisGPUMonitor';
 import { GrafanaAnalytics } from './components/GrafanaAnalytics';
 import { InfluxDBQueryTester } from './components/InfluxDBQueryTester';
-import { Activity, TrendingUp, List, Settings as SettingsIcon, BarChart3, Bell, AlertTriangle, GitBranch, AlertOctagon, Blocks, Terminal, LineChart, Database, Maximize2, Minimize2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Activity, TrendingUp, List, Settings as SettingsIcon, BarChart3, Bell, AlertTriangle, GitBranch, AlertOctagon, Blocks, Terminal, LineChart, Database, Maximize2, Minimize2, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { Toaster } from 'sonner@2.0.3';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
-type Screen = 'dashboard' | 'dashboardv3' | 'dashboardv4' | 'dashboardv5' | 'performance' | 'processes' | 'historical' | 'grafana' | 'grafana-iframe' | 'pipeline' | 'errors' | 'integrations' | 'console' | 'alerts' | 'alert-manager' | 'alert-logs' | 'settings' | 'influx-tester';
+type Screen = 'dashboard' | 'dashboardv3' | 'dashboardv4' | 'dashboardv5' | 'performance' | 'processes' | 'historical' | 'grafana' | 'grafana-iframe' | 'pipeline' | 'errors' | 'integrations' | 'console' | 'alerts' | 'alert-manager' | 'alert-logs' | 'settings' | 'influx-tester' | 'd3-monitor' | 'jarvis-monitor';
 
 interface FilterState {
   dataCenter: string;
@@ -77,8 +80,13 @@ export default function App() {
     setSidebarCollapsed(!sidebarCollapsed);
   };
 
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
+
   const navigation = [
     { id: 'dashboard' as Screen, label: 'Dashboard', icon: Activity },
+    { id: 'd3-monitor' as Screen, label: 'D3.js 3D Monitor', icon: Sparkles },
+    { id: 'jarvis-monitor' as Screen, label: 'JARVIS Monitor', icon: Activity },
     { id: 'dashboardv3' as Screen, label: 'Dashboard V3', icon: LineChart },
     { id: 'dashboardv4' as Screen, label: 'Dashboard V4 (InfluxDB)', icon: Database },
     { id: 'dashboardv5' as Screen, label: 'Dashboard V5 (InfluxDB)', icon: Activity },
@@ -100,7 +108,7 @@ export default function App() {
 
   return (
     <DndProvider backend={HTML5Backend}>
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-slate-100">
+      <div className={`min-h-screen transition-colors duration-300 ${isDark ? 'bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-slate-100' : 'bg-gradient-to-br from-slate-50 via-gray-50 to-slate-100 text-slate-900'}`}>
         <Toaster position="top-right" theme="dark" />
       
       {/* Global Filter Popup - Render at root level */}
@@ -126,7 +134,7 @@ export default function App() {
           <div 
             className={`${
               sidebarCollapsed ? 'w-20' : 'w-72'
-            } bg-gradient-to-b from-slate-900/95 via-slate-900/90 to-slate-950/95 backdrop-blur-xl border-r border-slate-800/50 min-h-screen shadow-2xl transition-all duration-300 ease-in-out relative z-50`}
+            } ${isDark ? 'bg-gradient-to-b from-slate-900/95 via-slate-900/90 to-slate-950/95 border-slate-800/50' : 'bg-gradient-to-b from-white/95 via-slate-50/90 to-slate-100/95 border-slate-300/50'} backdrop-blur-xl border-r min-h-screen shadow-2xl transition-all duration-300 ease-in-out relative z-50`}
           >
             {/* Toggle Button */}
             <button
@@ -150,12 +158,12 @@ export default function App() {
                   </div>
                   {!sidebarCollapsed && (
                     <div className="overflow-hidden">
-                      <h1 className="text-slate-100 text-xl whitespace-nowrap">GPU Monitor Pro</h1>
+                      <h1 className={`text-xl whitespace-nowrap ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>GPU Monitor Pro</h1>
                     </div>
                   )}
                 </div>
                 {!sidebarCollapsed && (
-                  <p className="text-slate-400 text-sm ml-13 whitespace-nowrap overflow-hidden text-ellipsis">
+                  <p className={`text-sm ml-13 whitespace-nowrap overflow-hidden text-ellipsis ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                     Enterprise GPU Monitoring
                   </p>
                 )}
@@ -175,7 +183,7 @@ export default function App() {
                       } py-3 rounded-xl transition-all duration-200 group relative ${
                         isActive
                           ? 'bg-gradient-to-r from-cyan-500/20 to-blue-600/20 text-cyan-400 border border-cyan-500/30 shadow-lg shadow-cyan-500/10'
-                          : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100 border border-transparent hover:border-slate-700/30'
+                          : isDark ? 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-100 border border-transparent hover:border-slate-700/30' : 'text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 border border-transparent hover:border-slate-300/30'
                       }`}
                       title={sidebarCollapsed ? item.label : undefined}
                     >
@@ -241,13 +249,19 @@ export default function App() {
         <div className="flex-1">
           {/* Header with Notification Bell */}
           {!isFullscreen && (
-            <div className="bg-slate-900/50 backdrop-blur-xl border-b border-slate-800/50 px-8 py-4 flex items-center justify-between">
+            <div className={`backdrop-blur-xl border-b px-8 py-4 flex items-center justify-between transition-colors ${isDark ? 'bg-slate-900/50 border-slate-800/50' : 'bg-white/50 border-slate-300/50'}`}>
               <div className="flex items-center gap-4">
+                <button
+                  onClick={toggleTheme}
+                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all border ${isDark ? 'bg-slate-800 border-slate-600 text-yellow-400 hover:bg-slate-700' : 'bg-slate-200 border-slate-400 text-slate-700 hover:bg-slate-300'}`}
+                >
+                  {isDark ? '☀️' : '🌙'}
+                </button>
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                  <span className="text-sm text-slate-400">Live Monitoring Active</span>
+                  <span className={`text-sm ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>Live Monitoring Active</span>
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className={`text-xs ${isDark ? 'text-slate-500' : 'text-slate-600'}`}>
                   Last update: {new Date().toLocaleTimeString()}
                 </div>
                 
@@ -326,6 +340,8 @@ export default function App() {
             {activeScreen === 'alerts' && <Alerts />}
             {activeScreen === 'alert-manager' && <AlertConfiguration />}
             {activeScreen === 'alert-logs' && <AlertLogs />}
+            {activeScreen === 'd3-monitor' && <D3GPUMonitor />}
+            {activeScreen === 'jarvis-monitor' && <JarvisGPUMonitor />}
             {activeScreen === 'settings' && <Settings />}
           </div>
         </div>

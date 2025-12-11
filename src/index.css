@@ -3450,6 +3450,13 @@
   --sidebar-accent-foreground: oklch(.205 0 0);
   --sidebar-border: oklch(.922 0 0);
   --sidebar-ring: oklch(.708 0 0);
+  
+  /* Light mode chart backgrounds */
+  --chart-bg: #ffffff;
+  --chart-border: #e2e8f0;
+  --chart-grid: #cbd5e1;
+  --chart-text: #1e293b;
+  --chart-heading: #0f172a;
 }
 
 .dark {
@@ -3487,6 +3494,13 @@
   --sidebar-accent-foreground: oklch(.985 0 0);
   --sidebar-border: oklch(.269 0 0);
   --sidebar-ring: oklch(.439 0 0);
+  
+  /* Dark mode chart backgrounds */
+  --chart-bg: #0f172a;
+  --chart-border: #1e293b;
+  --chart-grid: #334155;
+  --chart-text: #94a3b8;
+  --chart-heading: #f1f5f9;
 }
 
 html {
@@ -3517,6 +3531,85 @@ html {
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #94a3b8e6;
+}
+
+/* Light mode chart container styles */
+.light .recharts-wrapper {
+  background: var(--chart-bg) !important;
+}
+
+.light .recharts-cartesian-grid-horizontal line,
+.light .recharts-cartesian-grid-vertical line {
+  stroke: var(--chart-grid) !important;
+  opacity: 0.5 !important;
+}
+
+.light .recharts-text {
+  fill: var(--chart-text) !important;
+}
+
+.light .recharts-label {
+  fill: var(--chart-text) !important;
+}
+
+/* Light mode heading colors */
+.light h1,
+.light h2,
+.light h3,
+.light h4,
+.light h5,
+.light h6 {
+  color: var(--chart-heading) !important;
+}
+
+/* Light mode chart card backgrounds */
+.light .bg-slate-900\/50 {
+  background-color: rgba(255, 255, 255, 0.95) !important;
+  border-color: var(--chart-border) !important;
+}
+
+.light .border-slate-800\/50 {
+  border-color: var(--chart-border) !important;
+}
+
+/* Light mode input fields */
+.light input,
+.light textarea,
+.light select {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.light input::placeholder,
+.light textarea::placeholder {
+  color: #64748b !important;
+}
+
+.light .bg-slate-800\/50 {
+  background-color: #f8fafc !important;
+}
+
+.light .bg-slate-800\/30 {
+  background-color: #f1f5f9 !important;
+}
+
+/* Light mode subheadings and descriptions */
+.light .text-slate-400 {
+  color: #475569 !important;
+}
+
+.light .text-slate-500 {
+  color: #64748b !important;
+}
+
+.light .text-slate-300 {
+  color: #334155 !important;
+}
+
+/* Light mode borders */
+.light .border-slate-700\/30 {
+  border-color: #cbd5e1 !important;
 }
 
 @property --tw-translate-x {
